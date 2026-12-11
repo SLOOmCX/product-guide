@@ -39,8 +39,16 @@ const findProduct = (bn,pn) => { const b=findBrand(bn); return b && b.products.f
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const enc = s => encodeURIComponent(s);
 function richText(s, q){
-  let h = esc(s);
-  h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  // 빈 줄 기준으로 문단을 나눠 문단 사이 간격을 CSS로 조절 (원문·복사 내용은 그대로)
+  const blocks = String(s||'').replace(/\r/g,'').replace(/^\n+|\n+$/g,'').split(/\n[ \t]*\n+/);
+  const h = blocks.map(b => {
+    let t = esc(b.replace(/^\n+|\n+$/g,''));
+    t = t.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/^([ \t]*\[(?:CHECK|STEP) ?\d+\])/gm, '<b class="lbl">$1</b>');
+    // 본문 소제목 줄(주제 이모지 + 짧은 제목, 문장 아님)은 굵게
+    t = t.replace(/^([ \t]*)((?:\p{Extended_Pictographic}\uFE0F?|[①-⑳])[^\n]{1,28})$/gmu, (m0, ind, body) => /[.?!다요]\s*$/.test(body) || /:\s*\S/.test(body) ? m0 : `${ind}<b class="subh">${body}</b>`);
+    return `<p>${t}</p>`;
+  }).join('');
   return q ? highlight(h, q) : h;
 }
 function highlight(html, q){
@@ -113,7 +121,8 @@ function renderSidebar(r){
       h += `</details>`;
     });
   });
-  if(G.appendix.length) h += `<div class="sb-company">📎 부록</div>`+G.appendix.map(a=>`<a class="sb-item ${r.view==='appendix'&&r.id===a.id?'active':''}" href="#/a/${enc(a.id)}" style="padding-left:20px"><span>${esc(a.title)}</span></a>`).join('');
+  if(G.appendix.length) h += `<div class="sb-sep sb-sep-apx"></div><div class="sb-apx-title">📎 부록</div>`+G.appendix.map(a=>`<a class="sb-apx-item ${r.view==='appendix'&&r.id===a.id?'active':''}" href="#/a/${enc(a.id)}">${esc(a.title)}</a>`).join('');
+  h = `<div class="sb-main">${h}</div><div class="sb-foot"><a class="sb-foot-link ${r.view==='changelog'?'active':''}" href="#/changelog">🕘 업데이트 내역</a></div>`;
   $('sidebar').innerHTML = h;
   const act = $('sidebar').querySelector('.sb-item.active');
   if(act && r.scrollSidebar) act.scrollIntoView({block:'center'});
@@ -179,7 +188,7 @@ function viewProduct(p, sec){
   const b = p.brand;
   const tabs = [['','전체',null],['kp','키포인트',p.kp?1:0],['usage','사용법·유의사항',p.usage.length],['faq','FAQ',p.faq.length]];
   let h = `<div class="crumb"><a href="#/">홈</a> › ${esc(b.company)} › <a href="#/b/${enc(b.name)}">${esc(b.name)}</a>${p.cat?' › '+esc(p.cat):''} › <b>${esc(p.name)}</b></div>
-    <div class="p-title">${esc(p.name)} ${badge(p)}</div>
+    <div class="p-title">${esc(p.name)}${p.formerName?` <span class="former">(구 ${esc(p.formerName)})</span>`:''} ${badge(p)}</div>
     <div class="p-meta">${esc(b.name)}${b.commonFaq.length?` · 브랜드 공통 문의(어댑터·충전 등)는 <a href="#/b/${enc(b.name)}">${esc(b.name)} 공통 FAQ</a> 참고`:''}</div>`;
   if(SITE.showStaffNotes && p.staffNote) h += `<div class="staff-note">${esc(p.staffNote)}</div>`;
   h += `<nav class="tabs">${tabs.map(([k,l,c])=>`<a class="tab ${(sec||'')===k?'active':''} ${c===0?'empty':''}" href="${pLink(p,k)}">${l}${c!==null?`<span class="cnt">${c}</span>`:''}</a>`).join('')}</nav>`;
@@ -238,10 +247,26 @@ function viewSearch(q){
 const foot = () => `<div class="foot">데이터 기준: ${esc(SITE.dataUpdated||'')}</div>`;
 
 /* ───── 라우터 ───── */
+function viewChangelog(){
+  const days = (window.CHANGELOG||[]);
+  const wk = d => ['일','월','화','수','목','금','토'][new Date(d+'T00:00:00+09:00').getDay()];
+  let h = `<div class="crumb"><a href="#/">홈</a> › <b>업데이트 내역</b></div><div class="p-title">🕘 업데이트 내역</div>
+    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>`;
+  if(!days.length) return h + '<div class="empty-box">기록 없음</div>';
+  days.forEach((d,di) => {
+    h += `<div class="cl-day">${esc(d.date)} (${wk(d.date)})</div>`;
+    d.groups.forEach((g,gi) => {
+      h += `<div class="card faq cl ${di===0&&gi===0?'':'closed'}"><div class="card-h" onclick="this.parentNode.classList.toggle('closed')"><span class="q">${esc(g.title)}</span><span class="cl-n">${g.items.length}건</span></div>
+        <div class="card-b"><ul class="cl-list">${g.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`;
+    });
+  });
+  return h;
+}
 function parse(){
   const parts = location.hash.replace(/^#\/?/,'').split('/').map(s=>{ try{return decodeURIComponent(s);}catch(e){return s;} });
   const [v,a,b2,c] = parts;
   if(v==='common') return {view:'common'};
+  if(v==='changelog') return {view:'changelog'};
   if(v==='a' && a) return {view:'appendix',id:a};
   if(v==='b' && a) return {view:'brand',brand:a};
   if(v==='p' && a && b2) return {view:'product',brand:a,product:b2,sec:c||''};
@@ -255,6 +280,7 @@ function render(){
   r.scrollSidebar = key!==lastKey;
   let h;
   if(r.view==='common') h = viewCommon();
+  else if(r.view==='changelog') h = viewChangelog();
   else if(r.view==='appendix'){ const ap=G.appendix.find(x=>x.id===r.id); h = ap?viewAppendix(ap):notFound(); }
   else if(r.view==='brand'){ const b=findBrand(r.brand); h = b?viewBrand(b):notFound(); }
   else if(r.view==='product'){ const p=findProduct(r.brand,r.product); h = p?viewProduct(p,r.sec):notFound(); }

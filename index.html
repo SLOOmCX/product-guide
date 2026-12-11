@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>올릿 제품 가이드</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -25,6 +27,7 @@
 <!-- 설정 → 데이터 → 앱 순서로 로드 (file:// 로 열어도 동작하도록 JSON 대신 JS 파일 사용) -->
 <script src="data/config.js"></script>
 <script src="data/catalog.js"></script>
+<script src="data/changelog.js" onerror="window.CHANGELOG=[]"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>
