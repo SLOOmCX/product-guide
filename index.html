@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>올릿 제품 가이드</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" id="menuBtn" aria-label="메뉴">☰</button>
+  <a class="brand-logo" href="#/">olit <span>제품 가이드</span></a>
+  <div class="search-wrap">
+    <input id="q" type="search" placeholder="🔍 제품명 · 질문 키워드 검색 (예: 완충, 고속 충전기)" autocomplete="off">
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="content" id="content"></main>
+</div>
+
+<div class="toast" id="toast">복사됨</div>
+
+<!-- 설정 → 데이터 → 앱 순서로 로드 (file:// 로 열어도 동작하도록 JSON 대신 JS 파일 사용) -->
+<script src="data/config.js"></script>
+<script src="data/catalog.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

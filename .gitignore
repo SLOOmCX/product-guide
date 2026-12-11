@@ -1,0 +1,7 @@
+# 배포용 화이트리스트: 아래 항목만 GitHub에 올라감 (source·tools·리포트 등은 제외)
+/*
+!/.gitignore
+!/index.html
+!/assets/
+!/data/
+!/images/
