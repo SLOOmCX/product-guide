@@ -278,7 +278,7 @@ let lastKey = '';
 function render(){
   const r = parse(); copyBuf = [];
   const key = r.view+'|'+(r.brand||'')+'|'+(r.product||'');
-  r.scrollSidebar = key!==lastKey;
+  r.scrollSidebar = lastKey==='';   // 링크로 처음 열 때만 선택 항목으로 이동, 클릭 이동 중엔 사이드바 위치 유지
   let h;
   if(r.view==='common') h = viewCommon();
   else if(r.view==='changelog') h = viewChangelog();
