@@ -1,9 +1,10 @@
 /* 올릿 제품 가이드 — 정적 사이트 (빌드 없음)
-   주소 규칙 (해시 라우팅, 제품명 그대로 사용)
+   주소 규칙 (해시 라우팅, catalog.js 의 브랜드 code·제품 id 사용 → 이름이 바뀌어도 링크 유지)
    #/                         홈
    #/common                   전 브랜드 공통 FAQ
-   #/b/브랜드                  브랜드 페이지
-   #/p/브랜드/제품[/섹션]       제품 페이지 (섹션: kp | usage | faq)
+   #/b/slm                    브랜드 페이지
+   #/p/slm-07[/섹션]           제품 페이지 (섹션: kp | usage | faq)
+   옛 주소 #/b/브랜드명, #/p/브랜드명/제품명[/섹션] 은 새 주소로 바꿔서 열림
    #/search/검색어             검색 결과
 */
 (function(){
@@ -13,10 +14,11 @@ const $ = id => document.getElementById(id);
 
 /* ───── 데이터 정규화 ───── */
 G.brands.forEach(b=>{
+  b.code = b.code || b.name;   // code·id 가 없는 새 항목은 이름으로 대체
   b.commonFaq = b.commonFaq || [];
   b.cats = b.cats || [];
   b.cats.forEach(c=>c.products.forEach(p=>{
-    p.brand = b; p.cat = c.name || null;
+    p.brand = b; p.cat = c.name || null; p.id = p.id || p.name;
     p.kp = (p.kp||'').trim();
     p.usage = p.usage || []; p.faq = p.faq || []; p.images = p.images || [];
   }));
@@ -32,7 +34,8 @@ if(rest.length) G.companies.push({name:'기타', brands:rest});
 G.companies.forEach(c=>c.brands.forEach(b=>b.company=c.name));
 // 사이드바 표시용 짧은 이름 (브랜드명으로 시작하면 생략)
 const shortName = p => p.name.startsWith(p.brand.name+' ') ? p.name.slice(p.brand.name.length+1) : p.name;
-const findBrand = n => G.brands.find(b=>b.name===n);
+const findBrand = n => G.brands.find(b=>b.code===n) || G.brands.find(b=>b.name===n);
+const findProductById = id => G.brands.flatMap(b=>b.products).find(p=>p.id===id);
 const findProduct = (bn,pn) => { const b=findBrand(bn); return b && b.products.find(p=>p.name===pn); };
 
 /* ───── 유틸 ───── */
@@ -60,7 +63,8 @@ function highlight(html, q){
 const tokens = q => (q||'').toLowerCase().split(/\s+/).filter(Boolean);
 const badge = p => p.discontinued ? '<span class="badge-dc">단종</span>'
   : p.lifecycle === '단종예정' ? '<span class="badge-dc badge-pre">단종 예정</span>' : '';
-const pLink = (p,sec) => `#/p/${enc(p.brand.name)}/${enc(p.name)}${sec?'/'+sec:''}`;
+const pLink = (p,sec) => `#/p/${enc(p.id)}${sec?'/'+sec:''}`;
+const bLink = b => `#/b/${enc(b.code)}`;
 
 let copyBuf = [];
 function toast(msg){ const t=$('toast'); t.textContent=msg||'복사됨'; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1000); }
@@ -110,7 +114,7 @@ function renderSidebar(r){
     co.brands.forEach(b=>{
       const curB = r.brand===b.name;
       h += `<details class="sb-brand" ${curB?'open':''}><summary class="${curB&&r.view==='brand'?'active':''}"><span class="nm">${esc(b.name)}</span><span class="ct">${b.products.length}</span></summary>
-        <a class="sb-item sub ${curB&&r.view==='brand'?'active':''}" href="#/b/${enc(b.name)}"><span>· ${esc(b.name)} 전체 보기${b.commonFaq.length?' / 공통 FAQ':''}</span></a>`;
+        <a class="sb-item sub ${curB&&r.view==='brand'?'active':''}" href="${bLink(b)}"><span>· ${esc(b.name)} 전체 보기${b.commonFaq.length?' / 공통 FAQ':''}</span></a>`;
       b.cats.forEach(c=>{
         if(c.name) h += `<div class="sb-cat">${esc(c.name)}</div>`;
         c.products.forEach(p=>{
@@ -136,7 +140,7 @@ function viewHome(){
   G.companies.forEach(co=>{
     h += `<div class="h2">${esc(co.name)}</div><div class="grid">`;
     co.brands.forEach(b=>{
-      h += `<a class="tile" href="#/b/${enc(b.name)}"><b>${esc(b.name)}</b><small>제품 ${b.products.length}개${b.cats.some(c=>c.name)?` · ${b.cats.filter(c=>c.name).map(c=>esc(c.name)).join(' · ')}`:''}</small></a>`;
+      h += `<a class="tile" href="${bLink(b)}"><b>${esc(b.name)}</b><small>제품 ${b.products.length}개${b.cats.some(c=>c.name)?` · ${b.cats.filter(c=>c.name).map(c=>esc(c.name)).join(' · ')}`:''}</small></a>`;
     });
     h += `</div>`;
   });
@@ -145,7 +149,7 @@ function viewHome(){
       <table class="stat"><tr><th>브랜드</th><th>제품 수</th><th>키포인트</th><th>사용법·유의사항</th><th>FAQ 보유 제품</th><th>FAQ 문항</th></tr>`;
     G.companies.flatMap(c=>c.brands).forEach(b=>{
       const ps=b.products;
-      h += `<tr><td><a href="#/b/${enc(b.name)}">${esc(b.name)}</a></td><td class="n">${ps.length}</td>
+      h += `<tr><td><a href="${bLink(b)}">${esc(b.name)}</a></td><td class="n">${ps.length}</td>
         <td class="n">${ps.filter(p=>p.kp).length}</td><td class="n">${ps.filter(p=>p.usage.length).length}</td>
         <td class="n">${ps.filter(p=>p.faq.length).length}</td><td class="n">${ps.reduce((s,p)=>s+p.faq.length,0)+b.commonFaq.length}</td></tr>`;
     });
@@ -187,9 +191,9 @@ function viewBrand(b){
 function viewProduct(p, sec){
   const b = p.brand;
   const tabs = [['','전체',null],['kp','키포인트',p.kp?1:0],['usage','사용법·유의사항',p.usage.length],['faq','FAQ',p.faq.length]];
-  let h = `<div class="crumb"><a href="#/">홈</a> › ${esc(b.company)} › <a href="#/b/${enc(b.name)}">${esc(b.name)}</a>${p.cat?' › '+esc(p.cat):''} › <b>${esc(p.name)}</b></div>
+  let h = `<div class="crumb"><a href="#/">홈</a> › ${esc(b.company)} › <a href="${bLink(b)}">${esc(b.name)}</a>${p.cat?' › '+esc(p.cat):''} › <b>${esc(p.name)}</b></div>
     <div class="p-title">${esc(p.name)}${p.formerName?` <span class="former">(구 ${esc(p.formerName)})</span>`:''} ${badge(p)}</div>
-    <div class="p-meta">${esc(b.name)}${b.commonFaq.length?` · 브랜드 공통 문의(어댑터·충전 등)는 <a href="#/b/${enc(b.name)}">${esc(b.name)} 공통 FAQ</a> 참고`:''}</div>`;
+    <div class="p-meta">${esc(b.name)}${b.commonFaq.length?` · 브랜드 공통 문의(어댑터·충전 등)는 <a href="${bLink(b)}">${esc(b.name)} 공통 FAQ</a> 참고`:''}</div>`;
   if(SITE.showStaffNotes && p.staffNote) h += `<div class="staff-note">${esc(p.staffNote)}</div>`;
   h += `<nav class="tabs">${tabs.map(([k,l,c])=>`<a class="tab ${(sec||'')===k?'active':''} ${c===0?'empty':''}" href="${pLink(p,k)}">${l}${c!==null?`<span class="cnt">${c}</span>`:''}</a>`).join('')}</nav>`;
   const show = k => !sec || sec===k;
@@ -211,7 +215,7 @@ function search(q){
   G.appendix.forEach(ap=>ap.sections.forEach(sec=>{ if(hit(ap.title+' '+(sec.brand||'')+' '+sec.title+' '+sec.body)) out.push({type:'usage',where:'부록 › '+ap.title+(sec.brand?' › '+sec.brand:''),title:sec.title,body:sec.body,href:'#/a/'+enc(ap.id)}); }));
   G.common.faq.forEach(f=>{ if(hit(f.q+' '+f.a)) out.push({type:'faq',where:'전 브랜드 공통',title:f.q,body:f.a,href:'#/common'}); });
   G.brands.forEach(b=>{
-    b.commonFaq.forEach(f=>{ if(hit(b.name+' '+f.q+' '+(f.aka||[]).join(' ')+' '+f.a)) out.push({type:'faq',where:b.name+' 공통',title:f.q,body:f.a,href:'#/b/'+enc(b.name)}); });
+    b.commonFaq.forEach(f=>{ if(hit(b.name+' '+f.q+' '+(f.aka||[]).join(' ')+' '+f.a)) out.push({type:'faq',where:b.name+' 공통',title:f.q,body:f.a,href:bLink(b)}); });
     b.products.forEach(p=>{
       const ctx = b.name+' '+p.name+' ';
       if(hit(ctx+(p.cat||'')+' '+(p.aka||[]).join(' '))) out.push({type:'product',where:b.name+(p.cat?' › '+p.cat:''),title:p.name+(p.discontinued?' (단종)':''),body:p.kp,href:pLink(p)});
@@ -269,8 +273,14 @@ function parse(){
   if(v==='common') return {view:'common'};
   if(v==='changelog') return {view:'changelog'};
   if(v==='a' && a) return {view:'appendix',id:a};
-  if(v==='b' && a) return {view:'brand',brand:a};
-  if(v==='p' && a && b2) return {view:'product',brand:a,product:b2,sec:c||''};
+  // 브랜드·제품은 이름으로 풀어 돌려줌 (화면 쪽 비교는 이름 기준). 옛 한글 주소면 새 주소로 교체
+  const canon = (h, r) => { if(location.hash!==h) history.replaceState(null,'',h); return r; };
+  if(v==='b' && a){ const b=findBrand(a); return b ? canon(bLink(b), {view:'brand',brand:b.name}) : {view:'brand',brand:a}; }
+  if(v==='p' && a){
+    let p=findProductById(a), sec=b2||'';
+    if(!p && b2){ p=findProduct(a,b2); sec=c||''; }
+    return p ? canon(pLink(p,sec), {view:'product',brand:p.brand.name,product:p.name,sec}) : {view:'product',brand:a,product:b2||a,sec:''};
+  }
   if(v==='search') return {view:'search',q:parts.slice(1).join('/')};
   return {view:'home'};
 }
