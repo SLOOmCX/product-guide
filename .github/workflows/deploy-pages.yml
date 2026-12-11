@@ -1,0 +1,54 @@
+# main 에 push 될 때마다 업데이트 내역(data/changelog.js)을 git 히스토리로 만들고 사이트를 GitHub Pages 로 배포
+# ※ 저장소 Settings → Pages → Build and deployment → Source 가 "GitHub Actions" 여야 동작
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  # 업로드와 배포를 job 분리: 같은 job 에서 바로 배포하면 "No artifacts named github-pages" 가 간헐 발생 (웹편집기 레포와 동일 대응)
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 업데이트 내역에 전체 히스토리 필요
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build update history
+        run: node .github/scripts/build-changelog.js
+
+      - name: Collect site files
+        run: |
+          mkdir _site
+          cp -r index.html assets data images _site/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

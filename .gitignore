@@ -5,3 +5,6 @@
 !/assets/
 !/data/
 !/images/
+!/.github/
+# 업데이트 내역은 배포 때 자동 생성 (로컬 파일은 file:// 확인용)
+/data/changelog.js
