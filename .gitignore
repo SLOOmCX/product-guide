@@ -1,4 +1,4 @@
-# 배포용 화이트리스트: 아래 항목만 GitHub에 올라감 (source·tools·리포트 등은 제외)
+# 화이트리스트: 아래 항목만 GitHub에 올라감 (source·검수 리포트 등은 제외). 사이트 배포는 Actions가 index·assets·data·images만 골라서 함
 /*
 !/.gitignore
 !/index.html
@@ -6,5 +6,8 @@
 !/data/
 !/images/
 !/.github/
+!/README.md
+!/WRITING_RULES.md
+!/tools/
 # 업데이트 내역은 배포 때 자동 생성 (로컬 파일은 file:// 확인용)
 /data/changelog.js

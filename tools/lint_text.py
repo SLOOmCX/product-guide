@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""제품 가이드 문구 검수 (WRITING_RULES.md 규칙 구현)
+
+사용법
+  node tools/catalog_io.js export work/catalog.json
+  python3 tools/lint_text.py work/catalog.json --report "검수리포트.md"        # 확인용 (변경 없음)
+  python3 tools/lint_text.py work/catalog.json --fix work/catalog.fixed.json  # 자동 수정본 생성
+  node tools/catalog_io.js import work/catalog.fixed.json
+
+검수 대상: 키포인트, 사용법·유의사항 본문, FAQ 질문·답변, 공통 FAQ, 부록
+검수 제외: FAQ '같은 질문 다른 표현'(aka) — 고객 실제 표현이라 오탈자·띄어쓰기 그대로 둠, URL
+"""
+import json, re, sys, argparse, difflib, html
+
+# ───────── 규칙 데이터 ─────────
+# R6 제품명 공식 표기 (변형 → 공식). 공식 = 사이트 제품명(공식몰 표기)
+PRODUCT_ALIASES = {
+    '목마사지베개V2': '목 마사지 베개 V2', '목마사지베개 V2': '목 마사지 베개 V2', '목 마사지베개 V2': '목 마사지 베개 V2', '목 마사지 베게 V2': '목 마사지 베개 V2',
+    '넥숄더힐링케어V2': '넥숄더 힐링케어 V2', '넥숄더힐링케어 V2': '넥숄더 힐링케어 V2', '넥숄더힐링케어V1': '넥숄더 힐링케어 V1', '넥숄더힐링케어': '넥숄더 힐링케어',
+    '목베개플러스': '목베개 플러스', '허리베개프로': '허리베개 프로', '목베개프로': '목베개 프로',
+    '허리편한케어V1': '허리편한케어 V1', '허리편한케어V2': '허리편한케어 V2', '허리편한케어V2+': '허리편한케어 V2+',
+    '발편한케어V1': '발편한케어 V1', '발편한케어V2': '발편한케어 V2', '넥숄더힐링케어V2': '넥숄더 힐링케어 V2',
+    '바디풀고컷': '바디 풀고컷', '블루아가베 바디 워시': '블루아가베 바디워시', '마사지기 연장 벨트': '마사지기 연장벨트', '복부 순환 마스터': '복부순환마스터', '종아리 편한케어': '종아리편한케어',
+}
+# R8 오탈자 사전 (틀림 → 맞음). 문맥상 확실한 것만 등록
+TYPOS = {
+    '겅증': '검증', '모델병 :': '모델명 :', '모델병:': '모델명:', 'made in chine': 'made in china',
+    '간현하게': '간편하게', '덜여주고': '덜어주고', '도롤': '도록', '안심사고': '안심하고', '달다리즌': '달라지는',
+    '정세수': '정제수', '6시간 이속': '6시간 이상', '민간해진': '민감해진', '고주마': '고주파', '바리브레이션': '바이브레이션',
+    '향균': '항균', '안되요': '안 돼요', '되요.': '돼요.', '할께요': '할게요', '몇일': '며칠', '금새': '금세',
+    '앨·뒷면': '앞·뒷면', '가벼게': '가볍게', '해주시면냄새': '해주시면 냄새',
+}
+# R10 팀 표기 규칙 (CS 템플릿 '작성 규칙' 메뉴와 동일)
+TERMS = {'사은품': '증정품', '(브랜드명)': '{브랜드명}', '(제품명)': '{제품명}', '투엘브어클락': "12 o'clock",
+         '망그러진곰': '망그러진 곰', '핑구피규어': '핑구 피규어', '올인원 립밥': '올인원 립밤',
+         'EMS기기': 'EMS 기기', '증기배출구': '증기 배출구', '끓는 점': '끓는점', '브러시': '브러쉬'}
+# 정규식 표기 통일 (시트 정비 규칙 2026-12-11)
+TERMS_RE = [
+    (r'(\d(?:\.\d+)?(?:mm|cm|m)?)\s*[x×*]\s*(?=\d)', r'\1 X '),                 # 곱셈 기호는 대문자 X, 앞뒤 한 칸
+    (r'(\d(?:\.\d+)?(?:mm|cm|m)?) ?X ?(?=\d)', r'\1 X '),
+    (r'5V\s*[/,]?\s*2A', '5V 2A'), (r'5V\s*[/,]?\s*1A', '5V 1A'), (r'5V\s*[/,]?\s*1\.5A', '5V 1.5A'),
+    (r'(?i)\bC\s*타입|타입\s*-?\s*C\b|\btype[\s-]?c\b', 'Type-C'),
+    (r'(\d) 단계', r'\1단계'),
+    (r'(?<=\S) +:(?=\s|$)', ':'),                                                     # 콜론 앞 공백 없음
+    (r'(말씀|부탁|감사) (드리|드립|드려|드릴|드렸)', r'\1\2'),                           # 사전 등재 합성어
+    # '안심하고'는 불량 아님 설명에서만 — 안전성·효능 보증 문맥의 정형 문장은 걷어냄
+    (r'(타이머 기능이 내장되어 있)어,? 안심하고 사용하실 수 있습니다\.', r'\1습니다.'),
+    (r'자동 종료되기에 안심하고 사용하실 수 있습니다\.', '자동 종료됩니다.'),
+    (r'피부가 민감하신 분들도 보다 안심하고 사용 가능하며, ', ''),
+    (r'민감한 피부에도 안심하고 사용할 수 있습니다', '민감한 피부에도 사용할 수 있습니다'),
+    (r'자동 종료되어, 안심하고 사용하실 수 있습니다\.', '자동 종료됩니다.'),
+    (r'까다로운 기준을 통과한 안전한 제품으로 (?:온 가족이 )?안심하고 사용할 수 있습니다\.', '아래 기준의 검사를 거친 제품입니다.'),
+    (r'사용\s*전\s*CHECK', '사용 전 확인'),   # 소제목 안 CHECK 단어는 한글로 (라벨 [CHECK n]은 유지)
+    (r'Type-C(을|은|이|과)(?![가-힣])', lambda m: 'Type-C' + {'을': '를', '은': '는', '이': '가', '과': '와'}[m.group(1)]),
+]
+# 기호 통일 (웹 CS 템플릿 실사용 기준, 2026-12-11)
+#  · 링크 안내 화살표는 👉 (☞ 금지) · 번호는 ①②③ (➊❶ 계열 금지) · 줄머리 글머리표는 · (• 금지)
+#  · 체크·경고 등 이모지형이 있는 기호는 컬러 이모지로 표시(✔→✔️, ☑→☑️, ⚠→⚠️ …)
+#  · ※ ▶ ■ ● ○ ◎ ◼ ◻ 는 CS 템플릿에서도 쓰는 표기라 유지(●○◎ 등은 표시등 의미)
+_NEG = {**{chr(0x278A + i): chr(0x2460 + i) for i in range(10)}, **{chr(0x2776 + i): chr(0x2460 + i) for i in range(10)}}
+SYMBOL_RE = [
+    (r'☞\uFE0F?', '👉'),
+    (r'👉(?=[^\s])', '👉 '),
+    (r'[\u278A-\u2793\u2776-\u277F]', lambda m: _NEG[m.group()]),
+    (r'(?m)^([ \t]*)•', r'\1·'),
+    (r'([✔☑⚠❄✈☀❤✂☎✉✏])(?!\uFE0F)', '\\1\uFE0F'),
+]
+# 같은 제품 괄호 병기 — 두 이름을 함께 설명하는 문장(이름 변경 안내 등)이 있는 글은 건드리지 않음
+PAIR_NAMES = [   # (현재 이름, 옛 이름 정규식) — 2026-12-11 혜정 확정: 본문·질문엔 현재 이름만, 옛 이름은 제품 페이지 제목에만 '(구 …)'
+    ('목베개', r'목편한베개'),
+    ('복부순환마스터', r'허리편한케어 ?마스터'),
+]
+
+BOJO = r'([가-힣](?:해|어|아|여|워|와|쳐|켜|려|겨|내|봐|놔|줘|써|러|가|서|눠|꿔|둬|뤄|춰))'
+BOJO_NEXT = r'(주세요|주시|주셔|주십|주실|주신|주고|주면|주는|줍니|준다|줄 |드리|드릴|드립|드려|드렸|드린)'
+EMOJI = r'[\U0001F300-\U0001FAFF☀-➿]'
+JONGSEONG_DIGIT = set('013678')   # 영·일·삼·육·칠·팔 → 받침 있음
+
+EMOJI_START = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]|:\)|\^\^|;\)')
+def split_sentences(t):
+    out = []
+    for line in t.split('\n'):
+        depth, buf, i = 0, [], 0
+        while i < len(line):
+            ch = line[i]; buf.append(ch)
+            if ch in '([{（': depth += 1
+            elif ch in ')]}）': depth = max(0, depth - 1)
+            elif ch in '.?!' and depth == 0 and i > 0 and re.match(r'[가-힣]', line[i - 1]):
+                j = i + 1
+                while j < len(line) and line[j] in '.?!~': buf.append(line[j]); j += 1
+                k = j
+                while k < len(line) and line[k] in ' \t': k += 1
+                if k > j and k < len(line) and not EMOJI_START.match(line, k) and line[k] not in ')]}"\'”’':
+                    indent = re.match(r'[ \t]*', line).group(0)
+                    out.append(''.join(buf)); buf = [indent]; i = k; continue
+                i = j; continue
+            i += 1
+        out.append(''.join(buf))
+    return '\n'.join(out)
+
+# 문장 끝 마침표: 서술형(…니다/…요/…다) 문장이 문장부호 없이 끝나면 '.' (의문형은 '?'), 명사형(…임/…함)은 그대로
+END_FORMAL = r'(?:니다|[었았였했겠]다|[한된있없같는]다|(?<![필중주소개수요])요|죠|니까)'
+END_TAIL = r'((?:\s*(?:[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]\uFE0F?|:\)|\^\^|;\)))*)\s*$'
+QUESTION = re.compile(r'(?:나요|까요|가요|니까|는지요|던가요)$')
+def end_period(t):
+    out = []
+    for line in t.split('\n'):
+        m = re.match(r'^(.*[가-힣])' + END_TAIL, line)
+        if m and re.search(END_FORMAL + r'$', m.group(1)) and line.count('(') <= line.count(')'):
+            body, tail = m.group(1), m.group(2)
+            line = body + ('?' if QUESTION.search(body) else '.') + tail
+        out.append(line)
+    return '\n'.join(out)
+
+# 본문 소제목: ■ 대신 주제 이모지 (CS 템플릿 방식: 🚚 회수 안내, 💸 입금 안내 …)
+def heading_marker(t):
+    def pick(label):
+        if re.search(r'사용\s*방법|방법$', label): return '📍'
+        if re.search(r'사용\s*전|CHECK|확인|주의|유의', label, re.I): return '✅'
+        if re.search(r'참고|TIP', label, re.I): return '💡'
+        return '🔹'
+    return re.sub(r'(?m)^([ \t]*)■\uFE0F?\s*(.+)$', lambda m: m.group(1) + pick(m.group(2)) + ' ' + m.group(2), t)
+
+# 단계·확인 라벨 표기 (2026-12-11 확정): 순서대로 하는 사용 절차 = [STEP n], 순서 없는 확인·주의 항목 = [CHECK n]
+#  'STEP 1.', '☑️ STEP 1.', 'Step 01', 'STEP1' → '[STEP 1]' / 라벨만 있는 줄은 다음 줄과 합침
+def step_label(t):
+    t = re.sub(r'(?mi)^([ \t]*)(?:[☑✅✔]\uFE0F?[ \t]*)?\[?[ \t]*(STEP|CHECK)[ \t]*0*(\d+)[ \t]*\]?[ \t]*[.:)]?[ \t]*(?=\S|$)',
+               lambda m: f"{m.group(1)}[{m.group(2).upper()} {int(m.group(3))}] ", t)
+    t = re.sub(r'(?m)^([ \t]*\[(?:STEP|CHECK) \d+\]) *\n(?=[ \t]*[^\s·\-•※①-⑳])', r'\1 ', t)   # 라벨만 있는 줄 + 다음 줄(글머리 목록이면 합치지 않음)
+    t = re.sub(r'(?m)^([ \t]*\[(?:STEP|CHECK) \d+\]) +$', r'\1', t)
+    return t
+
+def rules_for(field):
+    """(이름, 함수) 목록. field: kp/usage/q/a/appendix"""
+    R = []
+    def sub(name, pat, rep, flags=0):
+        R.append((name, lambda t, p=pat, r=rep, f=flags: re.sub(p, r, t, flags=f)))
+    # R8 오탈자 / R10 표기
+    for k, v in TYPOS.items(): sub('오탈자', re.escape(k), v)
+    for k, v in TERMS.items(): sub('표기 규칙', re.escape(k), v)
+    for pat, rep in TERMS_RE: sub('표기 규칙', pat, rep)
+    for pat, rep in SYMBOL_RE: sub('기호 통일', pat, rep)
+    def pair(t):
+        for new, old in PAIR_NAMES:
+            t = re.sub(re.escape(new) + r'\s*\(\s*(?:구\s*)?' + old + r'\s*\)', new, t)   # 새이름(옛이름) → 새이름
+            t = re.sub(old + r'\s*\(\s*' + re.escape(new) + r'\s*\)', new, t)            # 옛이름(새이름) → 새이름
+            if re.search(old, t) and not re.search(re.escape(new) + r'(?!\s?(?:플러스|프로))', t):
+                t = re.sub(old, new, t)                                                    # 옛 이름만 단독으로 쓴 글 → 새 이름
+        return t
+    R.append(('표기 규칙(옛 제품명 정리)', pair))
+    # R6 제품명 표기 (긴 것부터)
+    for k in sorted(PRODUCT_ALIASES, key=len, reverse=True):
+        sub('제품명 표기', re.escape(k) + r'(?![가-힣A-Za-z0-9+])' if k[-1].isalnum() else re.escape(k), PRODUCT_ALIASES[k])
+    sub('제품명 표기', r'([가-힣])(V\d\+?)(?=[\s가-힣.,)!?]|$)', r'\1 \2')
+    # R7 영문·숫자 뒤 조사
+    def josa(t):
+        def fix(m):
+            word, d, plus, j = m.group(0), m.group(1), m.group(2), m.group(3)
+            has = (d in JONGSEONG_DIGIT) and not plus
+            pairs = {'은': '는', '이': '가', '을': '를', '과': '와', '으로': '로', '이에요': '예요'}
+            inv = {v: k for k, v in pairs.items()}
+            want = j
+            if has and j in inv: want = inv[j]
+            if not has and j in pairs: want = pairs[j]
+            if d == '8' and not plus and j == '으로': want = '로'  # 팔로
+            return word[:-len(j)] + want
+        return re.sub(r'V(\d)(\+?)(은|는|이에요|예요|이|가|을|를|과|와|으로|로)(?![가-힣])', fix, t)
+    sub('조사 받침', r'(V\d\+?) (은|는|이|가|을|를|과|와|의|로|으로)(?=\s)', r'\1\2')  # 'V1 와' 처럼 띄운 조사 붙임
+    R.append(('조사 받침', josa))
+    # R1 보조용언 붙여쓰기
+    sub('붙여쓰기(보조용언)', BOJO + ' ' + BOJO_NEXT, r'\1\2')
+    # R2 문장부호 뒤 이모지 띄움
+    sub('띄어쓰기(이모지)', r'([.?!])(' + EMOJI + ')', r'\1 \2')
+    # R4 쉼표·마침표 앞 공백
+    sub('띄어쓰기(문장부호)', r'(?<=\S) +([,.])(?=\s|$)', r'\1', re.M)
+    sub('띄어쓰기(괄호 안쪽)', r'\( +| +\)', lambda m: m.group(0).strip())
+    # R5 중복 공백 / 줄 끝 공백
+    sub('띄어쓰기(중복 공백)', r'(?<=\S) {2,}(?=\S)', ' ')
+    sub('띄어쓰기(줄 끝 공백)', r'[ \t]+$', '', re.M)
+    sub('띄어쓰기(줄 앞 공백)', r'^ (?=[^\s·\-└•※▶①-⑳])', '', re.M)  # 들여쓰기(2칸 이상·글머리)는 유지
+    # R11 문장 단위 줄바꿈 (본문만: 키포인트·사용법·답변·부록) — 2026-12-11 혜정 요청
+    #  한글 뒤 . ? ! 로 끝나고 띄어쓰기 후 다음 문장이 이어지면 줄을 바꿈
+    #  괄호 안, 문장부호 뒤 이모지·':)' 앞, 숫자 소수점(2.5 등)은 건드리지 않음
+    if field in ('kp', 'usage', 'a', 'appendix'):
+        R.append(('문장 줄바꿈', split_sentences))
+    # R12 문장 끝 마침표 (본문·질문) / R13 ■ 소제목 → 주제 이모지
+    if field in ('kp', 'usage', 'a', 'appendix', 'q'):
+        R.append(('문장 끝 마침표', end_period))
+    R.append(('기호 통일(■ 소제목)', heading_marker))
+    if field != 'q':
+        R.append(('단계·확인 라벨 표기', step_label))
+    # R9 같은 구절 연속 반복
+    sub('중복 구절', r'((?:[^\s]+\s+){2,6}?[^\s]+)\s+\1(?=\s|$)', r'\1')
+    return R
+
+# 자동 수정하지 않고 '확인 필요'로만 표시하는 규칙
+CHECKS = [
+    ('가운뎃점 앞뒤 띄움', re.compile(r'(?<=[^\s])( · | ·|· )(?=\S)')),
+    ('내부 부서·채널 노출(외부 공개 전 정리)', re.compile(r'슬랙|ask_|어드민|상품팀|상품 ?채널|마케팅팀|물류팀|SCM|경영지원|품질팀')),
+    ('"안심하고" 문맥(불량 아님 설명일 때만 허용)', lambda t: any('안심하고' in x and not re.search(r'불량|정상|이상이 아니|이상 아니|자연스러운|현상|검수|이염', x)
+                                                         for x in re.split(r'(?<=[.!?])\s+|\n', t))),   # 단어 나열이면 붙임, 구절 구분이면 ' / ' 권장
+]
+URL = re.compile(r'https?://\S+')
+def lint(text, field):
+    if not text: return text, []
+    # URL 보호
+    urls = URL.findall(text); keep = text
+    for i, u in enumerate(urls): keep = keep.replace(u, f'\u0000{i}\u0000', 1)
+    hits = []
+    for _ in range(3):   # 규칙끼리 맞물리는 경우가 있어 변화가 없을 때까지 반복
+        changed = False
+        for name, fn in rules_for(field):
+            new = fn(keep)
+            if new != keep: hits.append(name); keep = new; changed = True
+        if not changed: break
+    for name, rx in CHECKS:
+        if (rx(keep) if callable(rx) else rx.search(keep)): hits.append('확인 필요: ' + name)
+    for i, u in enumerate(urls): keep = keep.replace(f'\u0000{i}\u0000', u, 1)
+    return keep, hits
+
+# ───────── FAQ 질문 정리 (구조 규칙) ─────────
+# Q1 같은 질문의 여러 표현이 '/'로 붙어 있으면 나눔 — 문장이 끝나는 자리(?·요·까·다 등) 뒤의 '/'만 나눔. '유선/무선' 같은 단어 나열은 그대로
+SPLIT = re.compile(r'(?<=[?？.!요까다죠])\s*/\s*')
+def split_variants(q):
+    return [x.strip() for x in SPLIT.split(q) if x.strip()]
+
+def fill_version(q, pname):
+    """버전 있는 제품(…V1 등) 페이지에서 질문에 버전이 빠진 제품명을 채움"""
+    m = re.match(r'^(.*?) (V\d\+?)$', pname)
+    if not m: return q
+    base, ver = m.groups()
+    return re.sub(re.escape(base) + r'(?! ?V\d)', base + ' ' + ver, q)
+
+def normalize_faq(f, pname):
+    """노출 질문 1개 + 나머지 표현(aka). 노출 질문은 제품명이 온전히 들어간 문장 우선"""
+    before = (f['q'], list(f.get('aka', [])))
+    variants = split_variants(f['q']) + [v for a in f.get('aka', []) for v in split_variants(a)]
+    key = lambda v: re.sub(r'[\s?.!]', '', v)
+    seen = []; keys = set()
+    for v in variants:
+        k = key(fill_version(v, pname) if pname else v)
+        if k not in keys: keys.add(k); seen.append(v)
+    FRAGMENT = re.compile(r'(은요|는요)\??$')   # '배터리 사용기간은요' 같은 조각 질문
+    def score(i_v):
+        i, v = i_v; vv = fill_version(v, pname) if pname else v
+        return (1 if pname and pname.replace(' ', '') in vv.replace(' ', '') else 0,   # 제품명이 온전히 들어간 문장 우선 (띄어쓰기 무시)
+                0 if (FRAGMENT.search(vv) or len(vv) < 8) else 1,  # 조각 질문은 뒤로
+                -i)                                              # 나머지는 원래 첫 질문 유지
+    primary = max(enumerate(seen), key=score)[1] if seen else f['q']
+    rest = [v for v in seen if v != primary]
+    q = fill_version(primary, pname) if pname else primary
+    q = re.sub(r'\s*/\s*', '/', q) if not re.search(r'\d\s*/\s*\d', q) else q   # 단어 나열 슬래시는 붙임
+    if re.search(r'(나요|까요|은요|는요|가요|죠|니까|을까|ㄹ까)$', q): q += '?'   # 의문형인데 물음표 빠진 경우만
+    f['q'] = q
+    if rest: f['aka'] = rest
+    elif 'aka' in f: del f['aka']
+    return (f['q'], list(f.get('aka', []))) != before
+
+def walk(G):
+    """(위치, 필드종류, dict, key) 를 순회"""
+    for ap in G.get('appendix', []):
+        for s in ap.get('sections', []): yield (f"부록 › {ap['title']} › {s.get('brand','')} › {s['title']}", 'appendix', s, 'body')
+    for f in G.get('common', {}).get('faq', []):
+        yield ('전 브랜드 공통 FAQ', 'q', f, 'q'); yield ('전 브랜드 공통 FAQ', 'a', f, 'a')
+    for b in G['brands']:
+        for f in b.get('commonFaq', []):
+            yield (f"{b['name']} 공통 FAQ", 'q', f, 'q'); yield (f"{b['name']} 공통 FAQ", 'a', f, 'a')
+        for c in b['cats']:
+            for p in c['products']:
+                w = f"{b['name']} › {p['name']}"
+                if p.get('kp'): yield (w + ' › 키포인트', 'kp', p, 'kp')
+                for u in p.get('usage', []): yield (w + f" › 사용법 '{u['title']}'", 'usage', u, 'body')
+                for f in p.get('faq', []):
+                    yield (w + ' › FAQ', 'q', f, 'q'); yield (w + ' › FAQ', 'a', f, 'a')
+
+def mark(old, new):
+    sm = difflib.SequenceMatcher(None, old, new, autojunk=False); o = []; n = []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        a, b = html.escape(old[i1:i2]), html.escape(new[j1:j2])
+        if op == 'equal': o.append(a); n.append(b)
+        else:
+            if a: o.append(f'<del>{a.replace(" ", "␣") if not a.strip() else a}</del>')
+            if b: n.append(f'<ins>{b.replace(" ", "␣") if not b.strip() else b}</ins>')
+    return ''.join(o), ''.join(n)
+
+def html_report(changes, counts):
+    label = {'q': '질문', 'a': '답변', 'kp': '키포인트', 'usage': '사용법', 'appendix': '부록'}
+    rows = []
+    for where, field, obj, key, old, new, hits in changes:
+        o, n = mark(old, new)
+        q = f"<div class='q'>{html.escape(obj.get('q',''))}</div>" if field == 'a' else ''
+        tags = ''.join(f"<span class='tag{' chk' if h.startswith('확인') else ''}'>{html.escape(h)}</span>" for h in dict.fromkeys(hits))
+        rows.append(f"<section data-rules='{html.escape(' '.join(hits))}'><h3>{html.escape(where)} <small>{label[field]}</small></h3>{q}<div>{tags}</div><div class='g'><div><b>Before</b><pre>{o}</pre></div><div><b>After</b><pre>{n}</pre></div></div></section>")
+    filt = ''.join(f"<button onclick=\"f('{html.escape(k)}')\">{html.escape(k)} {v}</button>" for k, v in sorted(counts.items(), key=lambda x: -x[1]))
+    return f'''<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>문구 검수 리포트</title>
+<style>body{{font-family:'Pretendard','Malgun Gothic',sans-serif;margin:24px;color:#0d253d;font-size:13px}}h1{{font-size:20px}}
+section{{border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;margin:10px 0}}h3{{font-size:14px;margin:0 0 6px}}h3 small{{color:#64748d;font-weight:500}}
+.q{{color:#234A86;font-weight:700;margin-bottom:4px}}.g{{display:grid;grid-template-columns:1fr 1fr;gap:10px}}pre{{white-space:pre-wrap;background:#fafbfd;border:1px solid #eef1f5;border-radius:8px;padding:8px;margin:4px 0 0;font-family:inherit}}
+del{{background:#ffd9d9;text-decoration:line-through}}ins{{background:#c9f2d5;text-decoration:none}}.tag{{display:inline-block;font-size:11px;background:#eef4fb;color:#234A86;border-radius:99px;padding:1px 8px;margin:0 4px 6px 0}}.tag.chk{{background:#fff3e0;color:#b45309}}
+button{{border:1px solid #c7daf2;background:#fff;border-radius:99px;padding:3px 10px;margin:2px;cursor:pointer;font-size:12px}}</style>
+<h1>문구 검수 리포트 · 변경 대상 {len(changes)}건</h1><p>빨간 취소선 = 빠지는 부분, 초록 = 바뀌는 부분, ␣ = 띄어쓰기. 주황 태그(확인 필요)는 자동 수정하지 않고 표시만 함.</p>
+<div><button onclick="f('')">전체</button>{filt}</div>{''.join(rows)}
+<script>function f(r){{document.querySelectorAll('section').forEach(s=>s.style.display=!r||s.dataset.rules.includes(r)?'':'none')}}</script></html>'''
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('--report'); ap.add_argument('--fix')
+    a = ap.parse_args()
+    G = json.load(open(a.src, encoding='utf8'))
+    changes = []; counts = {}
+    # FAQ 질문 정리 먼저
+    def faqs():
+        for f in G.get('common', {}).get('faq', []): yield '전 브랜드 공통 FAQ', None, f
+        for b in G['brands']:
+            for f in b.get('commonFaq', []): yield f"{b['name']} 공통 FAQ", None, f
+            for c in b['cats']:
+                for p in c['products']:
+                    for f in p.get('faq', []): yield f"{b['name']} › {p['name']} › FAQ", p['name'], f
+    for where, pname, f in faqs():
+        old = f['q'] + ('\n(다른 표현) ' + ' | '.join(f['aka']) if f.get('aka') else '')
+        tgt = f if a.fix else json.loads(json.dumps(f))
+        if normalize_faq(tgt, pname):
+            new = tgt['q'] + ('\n(다른 표현) ' + ' | '.join(tgt['aka']) if tgt.get('aka') else '')
+            changes.append((where, 'q', tgt, 'q', old, new, ['질문 정리(노출 질문·버전·슬래시)']))
+            counts['질문 정리(노출 질문·버전·슬래시)'] = counts.get('질문 정리(노출 질문·버전·슬래시)', 0) + 1
+    for where, field, obj, key in walk(G):
+        new, hits = lint(obj[key], field)
+        if hits:
+            changes.append((where, field, obj, key, obj[key], new, hits))
+            for h in set(hits): counts[h] = counts.get(h, 0) + 1
+            if a.fix: obj[key] = new
+    print('변경 대상', len(changes), '건'); [print(' ', k, v) for k, v in sorted(counts.items(), key=lambda x: -x[1])]
+    if a.report and a.report.endswith('.html'):
+        open(a.report, 'w', encoding='utf8').write(html_report(changes, counts))
+    elif a.report:
+        L = ['# 문구 검수 리포트', '', f'변경 대상 {len(changes)}건', '', '| 규칙 | 건수 |', '|---|---|'] + [f'| {k} | {v} |' for k, v in sorted(counts.items(), key=lambda x: -x[1])] + ['']
+        for where, field, obj, key, old, new, hits in changes:
+            label = {'q': '질문', 'a': '답변', 'kp': '키포인트', 'usage': '사용법', 'appendix': '부록'}[field]
+            qtitle = f" — {obj.get('q','')}" if field == 'a' else ''
+            L += [f'## {where} ({label}){qtitle}', f"적용 규칙: {', '.join(dict.fromkeys(hits))}", '', '**Before**', '```', old, '```', '**After**', '```', new, '```', '']
+        open(a.report, 'w', encoding='utf8').write('\n'.join(L))
+    if a.fix: json.dump(G, open(a.fix, 'w', encoding='utf8'), ensure_ascii=False)
+
+if __name__ == '__main__': main()
