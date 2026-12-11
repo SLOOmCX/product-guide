@@ -251,7 +251,8 @@ function viewChangelog(){
   const days = (window.CHANGELOG||[]);
   const wk = d => ['일','월','화','수','목','금','토'][new Date(d+'T00:00:00+09:00').getDay()];
   let h = `<div class="crumb"><a href="#/">홈</a> › <b>업데이트 내역</b></div><div class="p-title">🕘 업데이트 내역</div>
-    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>`;
+    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>
+    <div class="staff-note">외부 업체 공유를 시작하기 직전에 업데이트 내역은 숨김 처리 예정.</div>`;
   if(!days.length) return h + '<div class="empty-box">기록 없음</div>';
   days.forEach((d,di) => {
     h += `<div class="cl-day">${esc(d.date)} (${wk(d.date)})</div>`;
