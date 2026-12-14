@@ -313,6 +313,16 @@ $('q').addEventListener('input', e=>{
   st = setTimeout(()=>{ const h = v ? '#/search/'+enc(v) : '#/'; if(location.hash!==h) history.replaceState(null,'',h); render(); }, 180);
 });
 $('q').addEventListener('keydown', e=>{ if(e.key==='Escape'){ e.target.value=''; location.hash='#/'; } });
+// 사이드바 폭 드래그 조절 (브라우저별로 localStorage에 기억)
+const SB_MIN=220, SB_MAX=640, setSide=w=>document.documentElement.style.setProperty('--side',Math.min(SB_MAX,Math.max(SB_MIN,w))+'px');
+if(+localStorage.sbWidth) setSide(+localStorage.sbWidth);
+$('sbResize').addEventListener('pointerdown', e=>{
+  e.preventDefault(); const el=e.currentTarget; el.setPointerCapture(e.pointerId); document.body.classList.add('sb-dragging');
+  const move=ev=>setSide(ev.clientX);
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', ()=>{ el.removeEventListener('pointermove', move); document.body.classList.remove('sb-dragging'); localStorage.sbWidth=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--side')); }, {once:true});
+});
+$('sbResize').addEventListener('dblclick', ()=>{ document.documentElement.style.removeProperty('--side'); localStorage.removeItem('sbWidth'); });
 $('menuBtn').addEventListener('click', ()=>document.body.classList.toggle('nav-open'));
 window.addEventListener('hashchange', render);
 render();
