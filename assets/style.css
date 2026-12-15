@@ -173,6 +173,15 @@ table.stat td.n{text-align:right;font-variant-numeric:tabular-nums}
 .src-note{font-size:13px;color:var(--ink-faint);margin:-6px 0 16px}
 .aka{font-size:13px;line-height:1.6;color:var(--ink-faint);margin:0 0 14px;padding:10px 14px;background:#f7f8fa;border-radius:var(--r-sm);white-space:normal}
 
+/* 본문 표·링크 (채널톡 아티클 표 형식) */
+.tbl-wrap{overflow-x:auto;margin:0 0 .9em}
+.tbl{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55;background:#fff}
+.tbl th,.tbl td{border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top;word-break:keep-all}
+.tbl th{background:#f6f8fb;font-weight:700;color:var(--ink)}
+.tbl td:first-child{font-weight:600;color:var(--ink);background:#fafbfc;white-space:nowrap}
+.lnk{font-weight:600}
+.warn-line{display:inline-block;font-weight:700;color:#b42318;background:#fff4f2;border:1px solid #fbd5cf;border-radius:8px;padding:6px 12px;margin-bottom:4px}
+
 /* 모바일 */
 @media (max-width:860px){
   :root{--top:56px}

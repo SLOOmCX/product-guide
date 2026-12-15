@@ -45,9 +45,22 @@ function richText(s, q){
   // 빈 줄 기준으로 문단을 나눠 문단 사이 간격을 CSS로 조절 (원문·복사 내용은 그대로)
   const blocks = String(s||'').replace(/\r/g,'').replace(/^\n+|\n+$/g,'').split(/\n[ \t]*\n+/);
   const h = blocks.map(b => {
-    let t = esc(b.replace(/^\n+|\n+$/g,''));
-    t = t.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    const raw = b.replace(/^\n+|\n+$/g,'');
+    // 표: 모든 줄이 '|'로 시작하면 표로 (첫 줄은 머리행)
+    const rows = raw.split('\n');
+    if (rows.length > 1 && rows.every(r => /^\s*\|.*\|\s*$/.test(r))) {
+      const cells = r => r.trim().replace(/^\||\|$/g,'').split('|').map(c => c.trim());
+      const [head, ...body] = rows.map(cells);
+      return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${head.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+    let t = esc(raw);
+    // [보이는 글자](주소) 링크 → 글자에 링크, 그 외 주소는 그대로 링크
+    const L = [];
+    t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, a, u) => `\u0000${L.push([a,u])-1}\u0001`);
+    t = t.replace(/(https?:\/\/[^\s<\u0000\u0001]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/\u0000(\d+)\u0001/g, (m, i) => `<a class="lnk" href="${L[i][1]}" target="_blank" rel="noopener">${L[i][0]} ↗</a>`);
     t = t.replace(/^([ \t]*\[(?:CHECK|STEP) ?\d+\])/gm, '<b class="lbl">$1</b>');
+    t = t.replace(/^(⚠️[^\n]*)$/gm, '<span class="warn-line">$1</span>');   // ⚠️로 시작하는 줄은 강조 (핵심 규정)
     // 본문 소제목 줄(주제 이모지 + 짧은 제목, 문장 아님)은 굵게
     t = t.replace(/^([ \t]*)((?:\p{Extended_Pictographic}\uFE0F?|[①-⑳])[^\n]{1,28})$/gmu, (m0, ind, body) => /[.?!다요]\s*$/.test(body) || /:\s*\S/.test(body) ? m0 : `${ind}<b class="subh">${body}</b>`);
     return `<p>${t}</p>`;
@@ -69,6 +82,7 @@ const bLink = b => `#/b/${enc(b.code)}`;
 let copyBuf = [];
 function toast(msg){ const t=$('toast'); t.textContent=msg||'복사됨'; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1000); }
 function copy(text, msg){
+  text = String(text).replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2');   // 링크는 '글자: 주소'로 복사
   const done = () => toast(msg);
   if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(done, ()=>fallback()); }
   else fallback();
