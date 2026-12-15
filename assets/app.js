@@ -314,7 +314,7 @@ $('q').addEventListener('input', e=>{
 });
 $('q').addEventListener('keydown', e=>{ if(e.key==='Escape'){ e.target.value=''; location.hash='#/'; } });
 // 사이드바 폭 드래그 조절 (브라우저별로 localStorage에 기억)
-const SB_MIN=250, SB_MAX=640, setSide=w=>document.documentElement.style.setProperty('--side',Math.min(SB_MAX,Math.max(SB_MIN,w))+'px');
+const SB_MIN=270, SB_MAX=640, setSide=w=>document.documentElement.style.setProperty('--side',Math.min(SB_MAX,Math.max(SB_MIN,w))+'px');
 if(+localStorage.sbWidth) setSide(+localStorage.sbWidth);
 $('sbResize').addEventListener('pointerdown', e=>{
   e.preventDefault(); const el=e.currentTarget; el.setPointerCapture(e.pointerId); document.body.classList.add('sb-dragging');
