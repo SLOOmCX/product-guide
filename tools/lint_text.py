@@ -15,7 +15,7 @@ import json, re, sys, argparse, difflib, html
 # ───────── 규칙 데이터 ─────────
 # R6 제품명 공식 표기 (변형 → 공식). 공식 = 사이트 제품명(공식몰 표기)
 PRODUCT_ALIASES = {
-    '목마사지베개V2': '목 마사지 베개 V2', '목마사지베개 V2': '목 마사지 베개 V2', '목 마사지베개 V2': '목 마사지 베개 V2', '목 마사지 베게 V2': '목 마사지 베개 V2',
+    '목마사지베개V2': '목 마사지 베개 V2', '목마사지베개 V2': '목 마사지 베개 V2', '목 마사지베개 V2': '목 마사지 베개 V2', '목 마사지 베게 V2': '목 마사지 베개 V2', '목마사지베게 V2': '목 마사지 베개 V2', '목마사지베게V2': '목 마사지 베개 V2',
     '넥숄더힐링케어V2': '넥숄더 힐링케어 V2', '넥숄더힐링케어 V2': '넥숄더 힐링케어 V2', '넥숄더힐링케어V1': '넥숄더 힐링케어 V1', '넥숄더힐링케어': '넥숄더 힐링케어',
     '목베개플러스': '목베개 플러스', '허리베개프로': '허리베개 프로', '목베개프로': '목베개 프로',
     '허리편한케어V1': '허리편한케어 V1', '허리편한케어V2': '허리편한케어 V2', '허리편한케어V2+': '허리편한케어 V2+',
@@ -23,7 +23,7 @@ PRODUCT_ALIASES = {
     '바디풀고컷': '바디 풀고컷', '블루아가베 바디 워시': '블루아가베 바디워시', '마사지기 연장 벨트': '마사지기 연장벨트', '복부 순환 마스터': '복부순환마스터', '종아리 편한케어': '종아리편한케어',
 }
 # R8 오탈자 사전 (틀림 → 맞음). 문맥상 확실한 것만 등록
-TYPOS = {
+TYPOS = {'제품 은 ': '제품은 ', 'LED 가 ': 'LED가 ', 
     '겅증': '검증', '모델병 :': '모델명 :', '모델병:': '모델명:', 'made in chine': 'made in china',
     '간현하게': '간편하게', '덜여주고': '덜어주고', '도롤': '도록', '안심사고': '안심하고', '달다리즌': '달라지는',
     '정세수': '정제수', '6시간 이속': '6시간 이상', '민간해진': '민감해진', '고주마': '고주파', '바리브레이션': '바이브레이션',
@@ -38,6 +38,8 @@ TERMS = {'사은품': '증정품', '(브랜드명)': '{브랜드명}', '(제품�
 TERMS_RE = [
     (r'(\d(?:\.\d+)?(?:mm|cm|m)?)\s*[x×*]\s*(?=\d)', r'\1 X '),                 # 곱셈 기호는 대문자 X, 앞뒤 한 칸
     (r'(\d(?:\.\d+)?(?:mm|cm|m)?) ?X ?(?=\d)', r'\1 X '),
+    (r'(\d(?:\.\d+)?(?:mm|cm|m))\s*[x×]\s*(?=[가-힣(])', r'\1 X '),   # 42cm x 세로 → 42cm X 세로
+    (r'(\d(?:\.\d+)?)xm\b', r'\1cm'),                                  # 15.5xm 오타
     (r'5V\s*[/,]?\s*2A', '5V 2A'), (r'5V\s*[/,]?\s*1A', '5V 1A'), (r'5V\s*[/,]?\s*1\.5A', '5V 1.5A'),
     (r'(?i)\bC\s*타입|타입\s*-?\s*C\b|\btype[\s-]?c\b', 'Type-C'),
     (r'(\d) 단계', r'\1단계'),
@@ -80,6 +82,7 @@ EMOJI_START = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]|:\)
 def split_sentences(t):
     out = []
     for line in t.split('\n'):
+        if line.lstrip().startswith('|'): out.append(line); continue
         depth, buf, i = 0, [], 0
         while i < len(line):
             ch = line[i]; buf.append(ch)
@@ -130,6 +133,32 @@ def step_label(t):
     t = re.sub(r'(?m)^([ \t]*\[(?:STEP|CHECK) \d+\]) +$', r'\1', t)
     return t
 
+# 나열 항목 글머리표 (2026-12-11 윤선님 의견): '항목: 값' 줄이 2줄 이상 이어지면 앞에 '· '
+LIST_LINE = re.compile(r'^(?![ \t]*(?:[·\-•※*|]|\[|[①-⑳]|\(|[\U0001F000-\U0001FAFF\u2600-\u27BF]))[ \t]*[^\s:：][^:：\n]{0,17}[:：][ \t]*\S')
+def list_bullets(t):
+    lines = t.split('\n'); out = []; i = 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and LIST_LINE.match(lines[j]) and not re.match(r'^\s*https?:', lines[j]): j += 1
+        if j - i >= 2:
+            if out and out[-1].strip(): out.append('')              # 목록 앞 문단 띄움
+            out += ['· ' + l.lstrip() for l in lines[i:j]]; i = j
+            if i < len(lines) and lines[i].strip(): out.append('')   # 목록 뒤 문단 띄움
+        else:
+            out.append(lines[i]); i += 1
+    return '\n'.join(out)
+
+# 문단 띄움 (2026-12-11 가영님 의견): ※ 안내 줄 묶음과 · 목록 묶음 앞뒤에 빈 줄
+def block_spacing(t):
+    lines = t.split('\n'); out = []
+    kind = lambda l: 'note' if re.match(r'^\s*(※|\(\*)', l) else ('list' if re.match(r'^\s*[·\-•]\s', l) else ('blank' if not l.strip() else 'text'))
+    for idx, l in enumerate(lines):
+        k = kind(l)
+        if out and k in ('note', 'list') and kind(out[-1]) == 'text': out.append('')
+        if out and k == 'text' and kind(out[-1]) in ('note', 'list'): out.append('')
+        out.append(l)
+    return '\n'.join(out)
+
 def rules_for(field):
     """(이름, 함수) 목록. field: kp/usage/q/a/appendix"""
     R = []
@@ -150,7 +179,7 @@ def rules_for(field):
     R.append(('표기 규칙(옛 제품명 정리)', pair))
     # R6 제품명 표기 (긴 것부터)
     for k in sorted(PRODUCT_ALIASES, key=len, reverse=True):
-        sub('제품명 표기', re.escape(k) + r'(?![가-힣A-Za-z0-9+])' if k[-1].isalnum() else re.escape(k), PRODUCT_ALIASES[k])
+        sub('제품명 표기', re.escape(k) + r'(?![A-Za-z0-9+])(?!(?![은는이가을를의와과도로으에만께랑요까처보])[가-힣])' if k[-1].isalnum() else re.escape(k), PRODUCT_ALIASES[k])
     sub('제품명 표기', r'([가-힣])(V\d\+?)(?=[\s가-힣.,)!?]|$)', r'\1 \2')
     # R7 영문·숫자 뒤 조사
     def josa(t):
@@ -189,6 +218,9 @@ def rules_for(field):
     R.append(('기호 통일(■ 소제목)', heading_marker))
     if field != 'q':
         R.append(('단계·확인 라벨 표기', step_label))
+        R.append(('나열 항목 글머리표', list_bullets))
+        if field == 'a':
+            R.append(('문단 띄움', block_spacing))
     # R9 같은 구절 연속 반복
     sub('중복 구절', r'((?:[^\s]+\s+){2,6}?[^\s]+)\s+\1(?=\s|$)', r'\1')
     return R

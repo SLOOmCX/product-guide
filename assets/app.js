@@ -3,7 +3,7 @@
    #/                         홈
    #/common                   전 브랜드 공통 FAQ
    #/b/slm                    브랜드 페이지
-   #/p/slm-07[/섹션]           제품 페이지 (섹션: kp | usage | faq)
+   #/p/slm-07[/섹션]           제품 페이지 (섹션: kp | usage | faq=제품별 QnA | star=FAQ(즐겨찾기))
    옛 주소 #/b/브랜드명, #/p/브랜드명/제품명[/섹션] 은 새 주소로 바꿔서 열림
    #/search/검색어             검색 결과
 */
@@ -37,6 +37,16 @@ const shortName = p => p.name.startsWith(p.brand.name+' ') ? p.name.slice(p.bran
 const findBrand = n => G.brands.find(b=>b.code===n) || G.brands.find(b=>b.name===n);
 const findProductById = id => G.brands.flatMap(b=>b.products).find(p=>p.id===id);
 const findProduct = (bn,pn) => { const b=findBrand(bn); return b && b.products.find(p=>p.name===pn); };
+
+/* ───── 맨 위로 버튼 ───── */
+(function(){
+  const b=document.createElement('button'); b.className='to-top'; b.type='button'; b.title='맨 위로'; b.setAttribute('aria-label','맨 위로'); b.textContent='↑';
+  b.onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+  const sync=()=>b.classList.toggle('show', window.scrollY>400);
+  window.addEventListener('scroll', sync, {passive:true});
+  (document.body ? document.body.appendChild(b) : document.addEventListener('DOMContentLoaded',()=>document.body.appendChild(b)));
+  sync();
+})();
 
 /* ───── 유틸 ───── */
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -102,24 +112,46 @@ function usageCard(u, q){
     <button class="btn" onclick="__copyIdx(${i})">복사</button></div>
     <div class="card-b">${richText(u.body,q)}</div>${imagesHTML(u.images)}</div>`;
 }
-function faqCard(f, q, open){
+/* ───── 즐겨찾기(★) — 이 브라우저에만 저장 (다른 PC·브라우저에선 비어 있음) ───── */
+const STAR_KEY = 'pg-stars-v1';
+let stars;
+try{ stars = new Set(JSON.parse(localStorage.getItem(STAR_KEY)||'[]')); }catch(e){ stars = new Set(); }
+const saveStars = () => { try{ localStorage.setItem(STAR_KEY, JSON.stringify([...stars])); }catch(e){} };
+const starKey = (pid, f) => pid+'::'+f.q;
+let starBuf = [];
+window.__star = (i, el) => {
+  const k = starBuf[i]; if(!k) return;
+  stars.has(k) ? stars.delete(k) : stars.add(k); saveStars();
+  if(parse().sec==='star'){ const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  const on = stars.has(k);
+  document.querySelectorAll('[data-sk]').forEach(b=>{ if(starBuf[+b.dataset.sk]!==k) return; b.classList.toggle('on',on); b.textContent=on?'★':'☆'; b.title=on?'FAQ에서 빼기':'FAQ에 추가 (즐겨찾기)'; });
+  const pid = k.split('::')[0], c = document.getElementById('star-cnt');
+  if(c){ const n=[...stars].filter(x=>x.startsWith(pid+'::')).length; c.textContent=n; c.parentNode.classList.toggle('empty',n===0); }
+};
+function faqCard(f, q, open, pid){
   const i = copyBuf.push(f.a)-1;
+  let star = '';
+  if(pid){ const k=starKey(pid,f), si=starBuf.push(k)-1, on=stars.has(k);
+    star = `<button class="btn star${on?' on':''}" data-sk="${si}" title="${on?'FAQ에서 빼기':'FAQ에 추가 (즐겨찾기)'}" onclick="__star(${si},this)">${on?'★':'☆'}</button>`; }
   return `<div class="card faq${open?'':' closed'}"><div class="card-h" onclick="if(event.target.closest('button'))return;this.parentNode.classList.toggle('closed')">
     <span class="q">${q?highlight(esc(f.q),q):esc(f.q)}</span>
-    <button class="btn" onclick="__copyIdx(${i})">복사</button></div>
+    <span class="card-btns">${star}<button class="btn" onclick="__copyIdx(${i})">복사</button></span></div>
     <div class="card-b">${f.aka&&f.aka.length?`<div class="aka">같은 질문 다른 표현 · ${f.aka.map(esc).join(' / ')}</div>`:''}${richText(f.a,q)}</div>${imagesHTML(f.images)}</div>`;
 }
-function faqList(list, q, open, idp){
+function faqList(list, q, open, idp, pid){
   if(!list.length) return '';
   const hasG = list.some(f=>f.group);
-  if(!hasG) return list.map(f=>faqCard(f,q,open)).join('');
-  const groups=[]; list.forEach(f=>{ const g=f.group||'기타'; let x=groups.find(y=>y.g===g); if(!x) groups.push(x={g,items:[]}); x.items.push(f); });
+  if(!hasG) return list.map(f=>faqCard(f,q,open,pid)).join('');
+  const groups=[]; list.forEach(f=>{ const g=f.group||'그 외 기타'; let x=groups.find(y=>y.g===g); if(!x) groups.push(x={g,items:[]}); x.items.push(f); });
   const chips = groups.length>1 ? `<div class="faq-chips">${groups.map((x,i)=>`<a class="chip" onclick="document.getElementById('${idp}-g${i}').scrollIntoView({behavior:'smooth',block:'start'})">${esc(x.g)} <span>${x.items.length}</span></a>`).join('')}</div>` : '';
-  return chips + groups.map((x,i)=>`<div class="faq-group" id="${idp}-g${i}">${esc(x.g)}</div>`+x.items.map(f=>faqCard(f,q,open)).join('')).join('');
+  return chips + groups.map((x,i)=>`<div class="faq-group" id="${idp}-g${i}">${esc(x.g)}</div>`+x.items.map(f=>faqCard(f,q,open,pid)).join('')).join('');
 }
 const foldTools = `<span class="tools"><button class="btn ghost" onclick="this.closest('.sec').querySelectorAll('.card.faq').forEach(c=>c.classList.remove('closed'))">모두 펼치기</button><button class="btn ghost" onclick="this.closest('.sec').querySelectorAll('.card.faq').forEach(c=>c.classList.add('closed'))">모두 접기</button></span>`;
 
 /* ───── 사이드바 ───── */
+const FOLD_CAT_BRANDS = ['슬룸'];   // 부위·라인업을 접어서 보여줄 브랜드
+const catOpen = new Set();          // 사용자가 펼친 부위 (화면 이동해도 유지)
+document.addEventListener('toggle', e => { const d=e.target; if(d.classList && d.classList.contains('sb-catd')){ d.open ? catOpen.add(d.dataset.k) : catOpen.delete(d.dataset.k); } }, true);
 function renderSidebar(r){
   let h = `<a class="sb-link ${r.view==='home'?'active':''}" href="#/">🏠 홈</a>
     <a class="sb-link ${r.view==='common'?'active':''}" href="#/common">🌐 전 브랜드 공통 FAQ</a>`;
@@ -129,12 +161,20 @@ function renderSidebar(r){
       const curB = r.brand===b.name;
       h += `<details class="sb-brand" ${curB?'open':''}><summary class="${curB&&r.view==='brand'?'active':''}"><span class="nm">${esc(b.name)}</span><span class="ct">${b.products.length}</span></summary>
         <a class="sb-item sub ${curB&&r.view==='brand'?'active':''}" href="${bLink(b)}"><span>· ${esc(b.name)} 전체 보기${b.commonFaq.length?' / 공통 FAQ':''}</span></a>`;
-      b.cats.forEach(c=>{
-        if(c.name) h += `<div class="sb-cat">${esc(c.name)}</div>`;
-        c.products.forEach(p=>{
+      const foldCats = FOLD_CAT_BRANDS.includes(b.name);   // 슬룸: 부위만 보이고 눌러서 펼치기 (채널톡 방식)
+      b.cats.forEach((c,ci)=>{
+        const items = c.products.map(p=>{
           const act = r.view==='product' && curB && r.product===p.name;
-          h += `<a class="sb-item ${act?'active':''}" href="${pLink(p)}" title="${esc(p.name)}"><span>${esc(shortName(p))}</span>${badge(p)}</a>`;
-        });
+          return `<a class="sb-item ${act?'active':''}" href="${pLink(p)}" title="${esc(p.name)}"><span>${esc(shortName(p))}</span>${badge(p)}</a>`;
+        }).join('');
+        if(foldCats && c.name){
+          const key = b.name+'|'+c.name;
+          const hasAct = curB && r.view==='product' && c.products.some(p=>p.name===r.product);
+          h += `<details class="sb-catd" data-k="${esc(key)}" ${(hasAct||catOpen.has(key))?'open':''}><summary class="sb-cat">${esc(c.name)}<span class="ct">${c.products.length}</span></summary>${items}</details>`;
+        } else {
+          if(c.name) h += `<div class="sb-cat">${esc(c.name)}</div>`;
+          h += items;
+        }
       });
       h += `</details>`;
     });
@@ -149,7 +189,7 @@ function renderSidebar(r){
 /* ───── 화면들 ───── */
 function viewHome(){
   const all = G.brands.flatMap(b=>b.products);
-  let h = `<div class="hero"><h1>올릿 제품 가이드</h1><p>전 브랜드 제품별 키포인트 · 사용법 · 자주 묻는 질문 · 상단 검색창에서 제품명이나 질문 키워드로 찾을 수 있음</p></div>
+  let h = `<div class="hero"><h1>올릿 제품 가이드</h1><p>전 브랜드 제품별 키포인트 · 사용법 · QnA · 상단 검색창에서 제품명이나 질문 키워드로 찾을 수 있음</p></div>
 `;
   G.companies.forEach(co=>{
     h += `<div class="h2">${esc(co.name)}</div><div class="grid">`;
@@ -160,7 +200,7 @@ function viewHome(){
   });
   if(SITE.showStatus){
     h += `<div class="h2">데이터 등록 현황 <span style="font-size:11px;color:var(--ink-faint);font-weight:500">(내부 확인용)</span></div>
-      <table class="stat"><tr><th>브랜드</th><th>제품 수</th><th>키포인트</th><th>사용법·유의사항</th><th>FAQ 보유 제품</th><th>FAQ 문항</th></tr>`;
+      <table class="stat"><tr><th>브랜드</th><th>제품 수</th><th>키포인트</th><th>사용법·유의사항</th><th>QnA 보유 제품</th><th>QnA 문항</th></tr>`;
     G.companies.flatMap(c=>c.brands).forEach(b=>{
       const ps=b.products;
       h += `<tr><td><a href="${bLink(b)}">${esc(b.name)}</a></td><td class="n">${ps.length}</td>
@@ -204,20 +244,24 @@ function viewBrand(b){
 }
 function viewProduct(p, sec){
   const b = p.brand;
-  const tabs = [['','전체',null],['kp','키포인트',p.kp?1:0],['usage','사용법·유의사항',p.usage.length],['faq','FAQ',p.faq.length]];
+  const starred = p.faq.filter(f=>stars.has(starKey(p.id,f)));
+  const tabs = [['','전체',null],['kp','키포인트',p.kp?1:0],['usage','사용법·유의사항',p.usage.length],['faq','QnA',p.faq.length],['star','FAQ',starred.length]];
   let h = `<div class="crumb"><a href="#/">홈</a> › ${esc(b.company)} › <a href="${bLink(b)}">${esc(b.name)}</a>${p.cat?' › '+esc(p.cat):''} › <b>${esc(p.name)}</b></div>
     <div class="p-title">${esc(p.name)}${p.formerName?` <span class="former">(구 ${esc(p.formerName)})</span>`:''} ${badge(p)}</div>
     <div class="p-meta">${esc(b.name)}${b.commonFaq.length?` · 브랜드 공통 문의(어댑터·충전 등)는 <a href="${bLink(b)}">${esc(b.name)} 공통 FAQ</a> 참고`:''}</div>`;
   if(SITE.showStaffNotes && p.staffNote) h += `<div class="staff-note">${esc(p.staffNote)}</div>`;
-  h += `<nav class="tabs">${tabs.map(([k,l,c])=>`<a class="tab ${(sec||'')===k?'active':''} ${c===0?'empty':''}" href="${pLink(p,k)}">${l}${c!==null?`<span class="cnt">${c}</span>`:''}</a>`).join('')}</nav>`;
+  h += `<nav class="tabs">${tabs.map(([k,l,c])=>`<a class="tab ${(sec||'')===k?'active':''} ${c===0?'empty':''}" href="${pLink(p,k)}">${l}${c!==null?`<span class="cnt"${k==='star'?' id="star-cnt"':''}>${c}</span>`:''}</a>`).join('')}</nav>`;
   const show = k => !sec || sec===k;
   const linkBtn = k => `<button class="btn ghost" onclick="__copyLink('${pLink(p,k)}')">🔗 링크 복사</button>`;
   if(show('kp')) h += `<div class="sec" id="s-kp"><div class="sec-h">🔑 제품 키포인트 <span class="tools">${p.kp?`<button class="btn" onclick="__copyIdx(${copyBuf.push(p.kp)-1})">복사</button>`:''}${linkBtn('kp')}</span></div>
       ${p.kp?`<div class="kp">${richText(p.kp)}</div>${imagesHTML(p.images)}`:'<div class="empty-box">등록된 키포인트 없음</div>'}</div>`;
   if(show('usage')) h += `<div class="sec" id="s-usage"><div class="sec-h">📖 사용법 · 유의사항 <span class="tools">${linkBtn('usage')}</span></div>
       ${p.usage.length?p.usage.map(u=>usageCard(u)).join(''):'<div class="empty-box">등록된 사용법 없음</div>'}</div>`;
-  if(show('faq')) h += `<div class="sec" id="s-faq"><div class="sec-h">❓ 자주 묻는 질문 <span class="tools">${p.faq.length?foldTools.replace(/^<span class="tools">|<\/span>$/g,''):''}${linkBtn('faq')}</span></div>
-      ${p.faqSource?`<div class="src-note">출처: ${esc(p.faqSource)}</div>`:''}${p.faq.length?faqList(p.faq,null,false,'pf'):'<div class="empty-box">등록된 FAQ 없음</div>'}</div>`;
+  if(show('faq')) h += `<div class="sec" id="s-faq"><div class="sec-h">💬 제품별 QnA <span class="tools">${p.faq.length?foldTools.replace(/^<span class="tools">|<\/span>$/g,''):''}${linkBtn('faq')}</span></div>
+      ${p.faqSource?`<div class="src-note">출처: ${esc(p.faqSource)}</div>`:''}${p.faq.length?faqList(p.faq,null,false,'pf',p.id):'<div class="empty-box">등록된 QnA 없음</div>'}</div>`;
+  if(sec==='star' || (!sec && starred.length)) h += `<div class="sec" id="s-star"><div class="sec-h">⭐ FAQ <span class="tools">${linkBtn('star')}</span></div>
+      <div class="src-note">제품별 QnA에서 ☆를 눌러 즐겨찾기한 질문 · 이 PC 이 브라우저에만 저장됨</div>
+      ${starred.length?starred.map(f=>faqCard(f,null,false,p.id)).join(''):'<div class="empty-box">즐겨찾기한 질문 없음 — 제품별 QnA 질문 오른쪽 ☆를 누르면 여기에 모임</div>'}</div>`;
   return h;
 }
 
@@ -248,7 +292,7 @@ function snippet(body, q){
 }
 function viewSearch(q){
   const res = search(q);
-  const groups = [['product','제품'],['faq','자주 묻는 질문'],['usage','사용법 · 유의사항 · 부록'],['kp','키포인트 본문']];
+  const groups = [['product','제품'],['faq','QnA'],['usage','사용법 · 유의사항 · 부록'],['kp','키포인트 본문']];
   let h = `<div class="crumb"><a href="#/">홈</a> › <b>검색</b></div><div class="p-title">"${esc(q)}" 검색 결과</div>
     <div class="p-meta">${res.length}건 · 띄어쓰기로 여러 단어를 넣으면 모두 포함된 항목만 표시</div>`;
   if(!res.length) return h + `<div class="empty-box">결과 없음 · 제품명 일부나 다른 표현으로 검색해볼 것</div>`;
@@ -300,7 +344,7 @@ function parse(){
 }
 let lastKey = '';
 function render(){
-  const r = parse(); copyBuf = [];
+  const r = parse(); copyBuf = []; starBuf = [];
   const key = r.view+'|'+(r.brand||'')+'|'+(r.product||'');
   r.scrollSidebar = lastKey==='';   // 링크로 처음 열 때만 선택 항목으로 이동, 클릭 이동 중엔 사이드바 위치 유지
   let h;
