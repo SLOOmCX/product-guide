@@ -237,7 +237,7 @@ table.stat td.n{text-align:right;font-variant-numeric:tabular-nums}
 .to-top.show{opacity:1;transform:none;pointer-events:auto}
 .to-top:hover{background:var(--blue-soft)}
 @media (max-width:860px){.to-top{right:16px;bottom:16px}}
-.warn-line{display:inline-block;font-weight:700;color:#b42318;background:#fff4f2;border:1px solid #fbd5cf;border-radius:8px;padding:6px 12px;margin-bottom:4px}
+.warn-line{font-weight:700;color:#b42318}
 
 /* 즐겨찾기(★) 버튼 */
 .card-btns{display:flex;gap:6px;flex-shrink:0}
