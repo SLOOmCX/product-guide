@@ -216,6 +216,7 @@ table.stat td.n{text-align:right;font-variant-numeric:tabular-nums}
 .tbl th{background:#f6f8fb;font-weight:700;color:var(--ink)}
 .tbl td:first-child{font-weight:600;color:var(--ink);background:#fafbfc;white-space:nowrap}
 .lnk{font-weight:600}
+.kp p a,.card-b p a{word-break:break-all}   /* 주소가 통째로 다음 줄로 넘어가 앞줄이 벌어지지 않게 */
 /* 슬룸 부위 접기 (채널톡 방식) */
 .sb-catd>summary{list-style:none;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:8px;border-radius:var(--r-sm);padding:8px 12px 6px 28px;margin-top:2px}
 .sb-catd>summary::-webkit-details-marker{display:none}

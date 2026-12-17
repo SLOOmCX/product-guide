@@ -67,12 +67,14 @@ function richText(s, q){
     // [보이는 글자](주소) 링크 → 글자에 링크, 그 외 주소는 그대로 링크
     const L = [];
     t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, a, u) => `\u0000${L.push([a,u])-1}\u0001`);
+    // 아주 긴 주소는 '제목:' 뒤에서 줄바꿈 — 같은 줄에 두면 양쪽 정렬 때문에 앞 글자 사이가 크게 벌어짐
+    t = t.replace(/:[ \t]+(https?:\/\/[^\s<\u0000\u0001]{80,})/g, ':\n$1');
     t = t.replace(/(https?:\/\/[^\s<\u0000\u0001]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
     t = t.replace(/\u0000(\d+)\u0001/g, (m, i) => `<a class="lnk" href="${L[i][1]}" target="_blank" rel="noopener">${L[i][0]} ↗</a>`);
     t = t.replace(/^([ \t]*\[(?:CHECK|STEP) ?\d+\])/gm, '<b class="lbl">$1</b>');
     t = t.replace(/^(⚠️[^\n]*)$/gm, '<span class="warn-line">$1</span>');   // ⚠️로 시작하는 줄은 강조 (핵심 규정)
     // 본문 소제목 줄(주제 이모지 + 짧은 제목, 문장 아님)은 굵게
-    t = t.replace(/^([ \t]*)((?:\p{Extended_Pictographic}\uFE0F?|[①-⑳])[^\n]{1,28})$/gmu, (m0, ind, body) => /[.?!다요]\s*$/.test(body) || /:\s*\S/.test(body) ? m0 : `${ind}<b class="subh">${body}</b>`);
+    t = t.replace(/^([ \t]*)((?:\p{Extended_Pictographic}\uFE0F?|[①-⑳])[^\n]{1,28})$/gmu, (m0, ind, body) => /[.?!다요]\s*$/.test(body) || /:\s*\S/.test(body) || body.startsWith('👉') ? m0 : `${ind}<b class="subh">${body}</b>`);
     return `<p>${t}</p>`;
   }).join('');
   return q ? highlight(h, q) : h;
