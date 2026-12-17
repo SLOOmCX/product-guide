@@ -118,6 +118,7 @@ body.sb-dragging{cursor:col-resize;user-select:none}
 .card.faq .card-h:hover{background:#fafbfc}
 .card.faq:not(.closed){border-color:#d5e1f0}
 .card.faq.closed .card-b,.card.faq.closed .imgs{display:none}
+.card.jump-hl{box-shadow:0 0 0 3px var(--blue-soft),0 0 0 1px var(--blue);transition:box-shadow .3s}   /* 검색 결과로 이동한 카드 잠깐 강조 */
 .btn{border:1px solid var(--line);background:#fff;border-radius:var(--r-sm);font-size:12.5px;font-weight:600;padding:5px 12px;line-height:1.4;cursor:pointer;color:var(--ink-soft);flex-shrink:0;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
 .btn:hover{background:var(--blue-soft);color:var(--blue);border-color:var(--blue-line)}
 .btn.ghost{color:var(--ink-soft)}

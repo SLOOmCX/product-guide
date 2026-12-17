@@ -110,7 +110,7 @@ function imagesHTML(imgs){
 }
 function usageCard(u, q){
   const i = copyBuf.push(u.body)-1;
-  return `<div class="card"><div class="card-h"><span>${esc(u.title)}${u.when?`<span class="when">${esc(u.when)}</span>`:''}</span>
+  return `<div class="card" data-t="${esc(u.title)}"><div class="card-h"><span>${esc(u.title)}${u.when?`<span class="when">${esc(u.when)}</span>`:''}</span>
     <button class="btn" onclick="__copyIdx(${i})">복사</button></div>
     <div class="card-b">${richText(u.body,q)}</div>${imagesHTML(u.images)}</div>`;
 }
@@ -135,7 +135,7 @@ function faqCard(f, q, open, pid){
   let star = '';
   if(pid){ const k=starKey(pid,f), si=starBuf.push(k)-1, on=stars.has(k);
     star = `<button class="btn star${on?' on':''}" data-sk="${si}" title="${on?'FAQ에서 빼기':'FAQ에 추가 (즐겨찾기)'}" onclick="__star(${si},this)">${on?'★':'☆'}</button>`; }
-  return `<div class="card faq${open?'':' closed'}"><div class="card-h" onclick="if(event.target.closest('button'))return;this.parentNode.classList.toggle('closed')">
+  return `<div class="card faq${open?'':' closed'}" data-t="${esc(f.q)}"><div class="card-h" onclick="if(event.target.closest('button'))return;this.parentNode.classList.toggle('closed')">
     <span class="q">${q?highlight(esc(f.q),q):esc(f.q)}</span>
     <span class="card-btns">${star}<button class="btn" onclick="__copyIdx(${i})">복사</button></span></div>
     <div class="card-b">${f.aka&&f.aka.length?`<div class="aka">같은 질문 다른 표현 · ${f.aka.map(esc).join(' / ')}</div>`:''}${richText(f.a,q)}</div>${imagesHTML(f.images)}</div>`;
@@ -291,7 +291,7 @@ function search(q){
   G.appendix.forEach(ap=>ap.sections.forEach(sec=>{ if(hit(ap.title+' '+(sec.brand||'')+' '+sec.title+' '+sec.body)) out.push({type:'usage',where:'부록 › '+ap.title+(sec.brand?' › '+sec.brand:''),title:sec.title,body:sec.body,href:'#/a/'+enc(ap.id)}); }));
   G.common.faq.forEach(f=>{ if(hit(f.q+' '+f.a)) out.push({type:'faq',where:'전 브랜드 공통',title:f.q,body:f.a,href:'#/common'}); });
   G.brands.forEach(b=>{
-    b.commonFaq.forEach(f=>{ if(hit(b.name+' '+f.q+' '+(f.aka||[]).join(' ')+' '+f.a)) out.push({type:'faq',where:b.name+' 공통',title:f.q,body:f.a,href:bLink(b)}); });
+    b.commonFaq.forEach(f=>{ if(hit(b.name+' '+f.q+' '+(f.aka||[]).join(' ')+' '+f.a)) out.push({type:'faq',where:b.name+' 공통',title:f.q,body:f.a,href:bLink(b)+(FOLD_CAT_BRANDS.includes(b.name)?'/faq':'')}); });
     b.products.forEach(p=>{
       const ctx = b.name+' '+p.name+' ';
       if(hit(ctx+(p.cat||'')+' '+(p.aka||[]).join(' '))) out.push({type:'product',where:b.name+(p.cat?' › '+p.cat:''),title:p.name+(p.discontinued?' (단종)':''),body:p.kp,href:pLink(p)});
@@ -318,7 +318,7 @@ function viewSearch(q){
     const rs = res.filter(r=>r.type===k); if(!rs.length) return;
     h += `<div class="res-group"><div class="h2">${l} <span style="color:var(--ink-faint);font-weight:500">${rs.length}</span></div>`;
     rs.slice(0,80).forEach(r=>{
-      h += `<a class="res" href="${r.href}"><div class="where">${esc(r.where)}</div><div class="t">${highlight(esc(r.title),q)}</div>${r.body?`<div class="snip">${highlight(esc(snippet(r.body,q)),q)}</div>`:''}</a>`;
+      h += `<a class="res" href="${r.href}" data-jt="${esc(r.type==='product'||r.type==='kp'?'':r.title)}"><div class="where">${esc(r.where)}</div><div class="t">${highlight(esc(r.title),q)}</div>${r.body?`<div class="snip">${highlight(esc(snippet(r.body,q)),q)}</div>`:''}</a>`;
     });
     h += `</div>`;
   });
@@ -366,6 +366,7 @@ function render(){
   lastKey = key;
   document.title = (r.product||r.brand||(r.view==='search'?'검색':'')) ? `${r.product||r.brand||'검색'} · ${SITE.title}` : SITE.title;
   document.body.classList.remove('nav-open');
+  jumpToCard();
 }
 function notFound(){ return `<div class="empty-box">해당 항목을 찾을 수 없음 · 이름이 바뀌었을 수 있으니 검색을 이용할 것</div>`; }
 
@@ -386,6 +387,14 @@ $('sbResize').addEventListener('pointerdown', e=>{
 });
 $('sbResize').addEventListener('dblclick', ()=>{ document.documentElement.style.removeProperty('--side'); localStorage.removeItem('sbWidth'); });
 $('menuBtn').addEventListener('click', ()=>document.body.classList.toggle('nav-open'));
+let jumpTo = '';   // 검색 결과에서 고른 카드 제목 (주소에는 넣지 않음)
+document.addEventListener('click', e => { const a=e.target.closest('a.res[data-jt]'); if(a) jumpTo = a.dataset.jt; }, true);
+function jumpToCard(){
+  if(!jumpTo) return; const t = jumpTo; jumpTo = '';
+  const card = [...document.querySelectorAll('#content .card[data-t]')].find(c=>c.dataset.t===t); if(!card) return;
+  card.classList.remove('closed'); card.scrollIntoView({block:'center'});
+  card.classList.add('jump-hl'); setTimeout(()=>card.classList.remove('jump-hl'), 1600);
+}
 window.addEventListener('hashchange', render);
 render();
 })();
