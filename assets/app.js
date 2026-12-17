@@ -180,7 +180,7 @@ function renderSidebar(r){
     });
   });
   if(G.appendix.length) h += `<div class="sb-sep sb-sep-apx"></div><div class="sb-apx-title">📎 부록</div>`+G.appendix.map(a=>`<a class="sb-apx-item ${r.view==='appendix'&&r.id===a.id?'active':''}" href="#/a/${enc(a.id)}">${esc(a.title)}</a>`).join('');
-  h = `<div class="sb-main">${h}</div><div class="sb-foot"><a class="sb-foot-link ${r.view==='changelog'?'active':''}" href="#/changelog">🕘 업데이트 내역</a></div>`;
+  h = `<div class="sb-main">${h}</div>`;
   $('sidebar').innerHTML = h;
   const act = $('sidebar').querySelector('.sb-item.active');
   if(act && r.scrollSidebar) act.scrollIntoView({block:'center'});
@@ -309,26 +309,10 @@ function viewSearch(q){
 const foot = () => `<div class="foot">데이터 기준: ${esc(SITE.dataUpdated||'')}</div>`;
 
 /* ───── 라우터 ───── */
-function viewChangelog(){
-  const days = (window.CHANGELOG||[]);
-  const wk = d => ['일','월','화','수','목','금','토'][new Date(d+'T00:00:00+09:00').getDay()];
-  let h = `<div class="crumb"><a href="#/">홈</a> › <b>업데이트 내역</b></div><div class="p-title">🕘 업데이트 내역</div>
-    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>`;
-  if(!days.length) return h + '<div class="empty-box">기록 없음</div>';
-  days.forEach((d,di) => {
-    h += `<div class="cl-day">${esc(d.date)} (${wk(d.date)})</div>`;
-    d.groups.forEach((g,gi) => {
-      h += `<div class="card faq cl ${di===0&&gi===0?'':'closed'}"><div class="card-h" onclick="this.parentNode.classList.toggle('closed')"><span class="q">${esc(g.title)}</span><span class="cl-n">${g.items.length}건</span></div>
-        <div class="card-b"><ul class="cl-list">${g.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`;
-    });
-  });
-  return h;
-}
 function parse(){
   const parts = location.hash.replace(/^#\/?/,'').split('/').map(s=>{ try{return decodeURIComponent(s);}catch(e){return s;} });
   const [v,a,b2,c] = parts;
   if(v==='common') return {view:'common'};
-  if(v==='changelog') return {view:'changelog'};
   if(v==='a' && a) return {view:'appendix',id:a};
   // 브랜드·제품은 이름으로 풀어 돌려줌 (화면 쪽 비교는 이름 기준). 옛 한글 주소면 새 주소로 교체
   const canon = (h, r) => { if(location.hash!==h) history.replaceState(null,'',h); return r; };
@@ -348,7 +332,6 @@ function render(){
   r.scrollSidebar = lastKey==='';   // 링크로 처음 열 때만 선택 항목으로 이동, 클릭 이동 중엔 사이드바 위치 유지
   let h;
   if(r.view==='common') h = viewCommon();
-  else if(r.view==='changelog') h = viewChangelog();
   else if(r.view==='appendix'){ const ap=G.appendix.find(x=>x.id===r.id); h = ap?viewAppendix(ap):notFound(); }
   else if(r.view==='brand'){ const b=findBrand(r.brand); h = b?viewBrand(b):notFound(); }
   else if(r.view==='product'){ const p=findProduct(r.brand,r.product); h = p?viewProduct(p,r.sec):notFound(); }

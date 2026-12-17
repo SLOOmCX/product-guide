@@ -1,4 +1,4 @@
-# main 에 push 될 때마다 업데이트 내역(data/changelog.js)을 git 히스토리로 만들고 사이트를 GitHub Pages 로 배포
+# main 에 push 될 때마다 사이트를 GitHub Pages 로 배포
 # ※ 저장소 Settings → Pages → Build and deployment → Source 가 "GitHub Actions" 여야 동작
 name: Deploy site
 
@@ -22,15 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # 업데이트 내역에 전체 히스토리 필요
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Build update history
-        run: node .github/scripts/build-changelog.js
 
       - name: Collect site files
         run: |

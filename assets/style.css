@@ -209,16 +209,6 @@ table.stat td.n{text-align:right;font-variant-numeric:tabular-nums}
 .sb-apx-item{display:block;padding:8px 12px 8px 30px;border-radius:var(--r-sm);font-size:14px;font-weight:600;color:var(--text);text-decoration:none;line-height:1.45}
 .sb-apx-item:hover{background:#f3f6fa;color:var(--ink)}
 .sb-apx-item.active{background:var(--blue-soft);color:var(--blue);font-weight:700}
-/* 업데이트 내역 (사이드바 맨 아래 고정, 눈에 띄지 않게) */
-.sb-foot{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line-soft);padding:8px 0 12px;margin:0 -12px;padding-left:12px;padding-right:12px}
-.sb-foot-link{display:block;padding:6px 12px;border-radius:var(--r-sm);font-size:12.5px;color:var(--ink-faint);text-decoration:none}
-.sb-foot-link:hover{background:#f3f6fa;color:var(--ink-soft)}
-.sb-foot-link.active{color:var(--blue);background:var(--blue-soft)}
-.cl-day{font-size:14px;font-weight:700;color:var(--ink-soft);margin:28px 0 10px}
-.cl-day:first-of-type{margin-top:4px}
-.cl-n{font-size:12.5px;font-weight:500;color:var(--ink-faint);flex-shrink:0}
-.cl-list{margin:0;padding-left:20px}
-.cl-list li{margin:2px 0;text-align:left}
 /* 본문 표·링크 (채널톡 아티클 표 형식) */
 .tbl-wrap{overflow-x:auto;margin:0 0 .9em}
 .tbl{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55;background:#fff}
