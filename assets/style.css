@@ -132,6 +132,8 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 2px}
 .hero{margin-bottom:32px}
 .hero h1{font-size:28px;font-weight:800;color:var(--ink);line-height:1.35;margin-bottom:8px;letter-spacing:-0.025em}
 .hero p{color:var(--ink-soft);font-size:15px}
+.hero-guide{margin:10px 0 0;padding:0;list-style:none;color:var(--ink-soft);font-size:14.5px;line-height:1.75}
+.hero-guide li::before{content:"· "}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:36px}
 .tile{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;text-decoration:none;color:var(--ink);display:block;box-shadow:var(--shadow);transition:border-color .15s,background .15s,transform .15s}
 .tile:hover{border-color:var(--blue-line);background:var(--blue-soft);color:var(--ink)}

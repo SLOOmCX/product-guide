@@ -27,6 +27,10 @@ function fileLabel(f) {
   return null;
 }
 
+// 커밋 메시지 속 내부 자료명·인명은 화면에 그대로 내보내지 않음 (사내·외부 업체 공유 페이지)
+const SANITIZE = [[/SKU 시트 1차 정리본으로/g, "1차 정리본으로"], [/S&OP 마스터 기준/g, "제품 운영 상태 기준"], [/\(CS 템플릿\)/g, ""]];
+const clean = s => SANITIZE.reduce((t, [re, to]) => t.replace(re, to), s);
+
 function bodyItems(body) {
   return body.split("\n").map(s => s.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
 }
@@ -51,7 +55,7 @@ function buildAuto() {
       const labels = [...new Set(files.map(fileLabel).filter(Boolean))];
       if (labels.length) items = [labels.join(", ")];
     }
-    entries.push({ date: kstDate(ct), group: { title: subject.trim(), items } });
+    entries.push({ date: kstDate(ct), group: { title: clean(subject.trim()), items: items.map(clean) } });
   }
   return entries; // git log 순서 = 최신 먼저
 }

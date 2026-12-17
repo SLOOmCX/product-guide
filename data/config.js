@@ -5,13 +5,13 @@
 window.SITE = {
   title: '올릿 제품 가이드',
   // 데이터 기준일 (시트에서 마지막으로 옮겨온 날짜)
-  dataUpdated: '2026-12-11 (시트 1차 정리본 + 슬룸 채널톡 아티클)',
+  dataUpdated: '2026-12-17',
 
   // 내부 확인용 메모(원본 불일치 등) 표시 여부
-  showStaffNotes: true,
+  showStaffNotes: false,
 
   // 제품별 키포인트·사용법·FAQ 보유 현황(● ○) 및 홈 현황표 표시 여부
-  showStatus: true,
+  showStatus: false,
 
   // 빈칸 표기 안내 ({브랜드명} 등 상담 시 치환할 부분)
   placeholderHint: '{ } 표시는 응대 시 알맞은 내용으로 바꿔서 사용'

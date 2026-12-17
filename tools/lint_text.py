@@ -8,7 +8,8 @@
   node tools/catalog_io.js import work/catalog.fixed.json
 
 검수 대상: 키포인트, 사용법·유의사항 본문, FAQ 질문·답변, 공통 FAQ, 부록
-검수 제외: FAQ '같은 질문 다른 표현'(aka) — 고객 실제 표현이라 오탈자·띄어쓰기 그대로 둠, URL
+검수 대상: FAQ '같은 질문 다른 표현'(aka)도 질문과 같은 규칙 (2026-12-17 혜정: 사이트는 내부·업체용이라 바른 표현이 우선)
+검수 제외: URL
 """
 import json, re, sys, argparse, difflib, html
 
@@ -82,7 +83,8 @@ EMOJI_START = re.compile(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]|:\)
 def split_sentences(t):
     out = []
     for line in t.split('\n'):
-        if line.lstrip().startswith('|'): out.append(line); continue
+        # 표·※·*·글머리(· - •) 줄은 한 줄로 둠 — 나누면 둘째 문장이 기호를 잃고 목록 밖으로 떨어짐 (2026-12-16 발견)
+        if re.match(r'[ \t]*(?:[|※*·•]|-\s)', line): out.append(line); continue
         depth, buf, i = 0, [], 0
         while i < len(line):
             ch = line[i]; buf.append(ch)
@@ -116,12 +118,13 @@ def end_period(t):
     return '\n'.join(out)
 
 # 본문 소제목: ■ 대신 주제 이모지 (CS 템플릿 방식: 🚚 회수 안내, 💸 입금 안내 …)
+def pick(label):
+    if re.search(r'사용\s*방법|방법$', label): return '📍'
+    if re.search(r'사용\s*전|CHECK|확인|주의|유의', label, re.I): return '✅'
+    if re.search(r'참고|TIP', label, re.I): return '💡'
+    return '🔹'
 def heading_marker(t):
-    def pick(label):
-        if re.search(r'사용\s*방법|방법$', label): return '📍'
-        if re.search(r'사용\s*전|CHECK|확인|주의|유의', label, re.I): return '✅'
-        if re.search(r'참고|TIP', label, re.I): return '💡'
-        return '🔹'
+    t = re.sub(r'(?m)^([ \t]*)\[(?!(?:STEP|CHECK) \d)([^\]\n]{1,40})\][ \t]*$', lambda m: m.group(1) + pick(m.group(2)) + ' ' + m.group(2), t)   # '[충전 상태 확인 방법]'만 있는 줄도 소제목
     return re.sub(r'(?m)^([ \t]*)■\uFE0F?\s*(.+)$', lambda m: m.group(1) + pick(m.group(2)) + ' ' + m.group(2), t)
 
 # 단계·확인 라벨 표기 (2026-12-11 확정): 순서대로 하는 사용 절차 = [STEP n], 순서 없는 확인·주의 항목 = [CHECK n]
@@ -132,6 +135,29 @@ def step_label(t):
     t = re.sub(r'(?m)^([ \t]*\[(?:STEP|CHECK) \d+\]) *\n(?=[ \t]*[^\s·\-•※①-⑳])', r'\1 ', t)   # 라벨만 있는 줄 + 다음 줄(글머리 목록이면 합치지 않음)
     t = re.sub(r'(?m)^([ \t]*\[(?:STEP|CHECK) \d+\]) +$', r'\1', t)
     return t
+
+
+# 2026-12-16 혜정 요청 — 전체 통일 규칙
+#  링크 안내 줄: '👉 짧은 제목: 주소' 하나로 (▶ 🔗 📍 ※ 앞머리, [제목](주소) 표기, 콜론 없는 줄 모두)
+def link_line(t):
+    U = r'(\u0000\d+\u0000)'
+    t = re.sub(r'(?m)^[ \t]*(?:[▶🔗📍※👉]\uFE0F?[ \t]*|[·\-][ \t]+)?\[([^\]\n]+)\]\(' + U + r'\)[ \t]*$', r'👉 \1: \2', t)
+    t = re.sub(r'(?m)^[ \t]*(?:[▶🔗📍※👉]\uFE0F?[ \t]*|[·\-][ \t]+)?(?!👉)([^\s\u0000:][^\n\u0000:]{1,40}?)[ \t]*(?::[ \t]*|[ \t]+)' + U + r'[ \t]*$', r'👉 \1: \2', t)
+    return t
+#  추천 대상 목록: '이런 분들께 … 추천드립니다' 아래 줄은 '· ' 글머리, 상태 표현은 간결하게(뻐근하신 분 → 뻐근한 분)
+REC_PLAIN = {'뻐근하신': '뻐근한', '찌릿하신': '찌릿한', '불편하신': '불편한', '피곤하신': '피곤한', '힘드신': '힘든',
+             '저리신': '저린', '약해지신': '약해진', '무거우신': '무거운', '지치신': '지친', '뭉치신': '뭉친'}
+def rec_list(t):
+    lines = t.split('\n'); out = []; i = 0
+    while i < len(lines):
+        l = lines[i]; out.append(l); i += 1
+        if not re.search(r'(이런|다음과 같은) 분(들)?(께|에게)', l): continue
+        out[-1] = l.replace('추천드립니다', '추천합니다')
+        while i < len(lines) and lines[i].strip() and re.search(r'(분|직장인|학생|수험생|사무직|종사자|운동인|중장년층|직업군|사람들?|청소년\))[.]?$', lines[i]):
+            item = re.sub(r'^[ \t]*(?:[·\-•][ \t]*)?', '', lines[i])
+            for k, v in REC_PLAIN.items(): item = re.sub(k + r'(?= 분)', v, item)
+            out.append('· ' + item); i += 1
+    return '\n'.join(out)
 
 # 나열 항목 글머리표 (2026-12-11 윤선님 의견): '항목: 값' 줄이 2줄 이상 이어지면 앞에 '· '
 LIST_LINE = re.compile(r'^(?![ \t]*(?:[·\-•※*|]|\[|[①-⑳]|\(|[\U0001F000-\U0001FAFF\u2600-\u27BF]))[ \t]*[^\s:：][^:：\n]{0,17}[:：][ \t]*\S')
@@ -148,13 +174,101 @@ def list_bullets(t):
             out.append(lines[i]); i += 1
     return '\n'.join(out)
 
+# ※·* 보충 줄 (2026-12-16): 기호가 이미 '보충'을 뜻하므로 줄 전체를 감싼 괄호는 뺌
+#  '(※ 완충 후 …)' → '※ 완충 후 …' / '(*어댑터 별도 구매)' → '* 어댑터 별도 구매' / 기호 뒤 한 칸
+#  기호 없는 괄호 줄('(왕복 배송비 제외)')은 앞 줄 보충이라 그대로 둠
+def note_paren(t):
+    def strip(m):
+        inner = m.group(3)
+        return m.group(0) if inner.count('(') != inner.count(')') else f'{m.group(1)}{m.group(2)} {inner}'
+    t = re.sub(r'(?m)^([ \t]*)\([ \t]*([※*])[ \t]*(.*?)[ \t]*\)[ \t]*$', strip, t)
+    return re.sub(r'(?m)^([ \t]*)([※*])(?=[가-힣])', r'\1\2 ', t)   # '*TIP' 같은 라벨은 건드리지 않음
+
+# 문장 중간 줄바꿈 (2026-12-16): 쉼표로 끝난 줄 다음에 문장이 이어지면 한 줄로 합침
+#  '…약 2.5~3시간이며,⏎하루 1회 …' → '…약 2.5~3시간이며, 하루 1회 …'
+#  다음 줄이 글머리·기호·번호·라벨·이모지·표로 시작하면 합치지 않음
+NO_JOIN = re.compile(r'[ \t]*(?:[·\-•※*①-⑳|\[(\u0000]|\d+[.)]|[\U0001F000-\U0001FAFF☀-➿⬀-⯿])')
+#  예외: 합친 줄이 본문 폭(LINE_PX)을 넘으면 원래 줄바꿈 유지 — 어차피 화면에서 꺾이므로 쉼표에서 꺾는 게 읽기 좋음
+# 본문 폭 (2026-12-16 실측): 카드 본문 880px · 키포인트 870px, Pretendard 15px 기준 글자 폭(px)
+LINE_PX = 870
+def px(s):
+    t = 0
+    for ch in s:
+        o = ord(ch)
+        if 0xAC00 <= o <= 0xD7A3 or 0x3130 <= o <= 0x318F or 0x2460 <= o <= 0x2473 or ch == '※': t += 12.81
+        elif ch == ' ': t += 3.61
+        elif ch.isdigit(): t += 8.79
+        elif 'a' <= ch <= 'z': t += 7.43
+        elif 'A' <= ch <= 'Z': t += 9.46
+        elif o >= 0x1F000 or 0x2600 <= o <= 0x27BF: t += 20.45
+        else: t += 5.0
+    return t
+
+def join_wrapped(t):
+    out = []
+    for l in t.split('\n'):
+        if out and l.strip() and re.search(r'[가-힣A-Za-z0-9)],$', out[-1]) and not out[-1].lstrip().startswith('|') and not NO_JOIN.match(l) \
+                and px(out[-1] + ' ' + l.strip()) <= LINE_PX:
+            out[-1] += ' ' + l.strip()
+        else:
+            out.append(l)
+    return '\n'.join(out)
+
+# 긴 문장 쉼표 줄갈이 (2026-12-16): 본문 폭을 넘는 일반 문장 줄은 연결어미 뒤 쉼표에서 꺾음
+#  · 앞부분이 폭 안에 들어가는 마지막 쉼표, 단 앞부분이 폭의 30% 이상일 때만 (짧은 토막 방지)
+#  · '땀, 분비물'처럼 단어 나열 쉼표·괄호 안 쉼표에서는 꺾지 않음
+#  · 글머리·※·*·번호·라벨·표 줄은 꺾지 않음 (다음 줄이 기호를 잃음)
+# 연결어미·부사격으로 끝난 말 뒤 쉼표만 (명사 나열 '온도, 습도' '무게, 크기' '설명서, 보증서'는 제외)
+CLAUSE_END = re.compile(r'(?:며|고|나|만|데|여|어|아|해|돼|되|니|로|후|뒤|시|때|경우|듯|[어아해여면니워와져러려겨돼셔에]서|(?<![측정후전단표양평이화])면)$')
+def split_long(t):
+    out = []
+    for line in t.split('\n'):
+        while px(line) > LINE_PX and not re.match(r'[ \t]*(?:[·\-•※*①-⑳|\[(\u0000]|\d+[.)]|[\U0001F000-\U0001FAFF☀-➿])', line):
+            depth, cand, total = 0, [], px(line)
+            for i, ch in enumerate(line):
+                depth += ch in '([{'; depth -= ch in ')]}'
+                if ch == ',' and depth == 0 and line[i + 1:i + 2] == ' ' and CLAUSE_END.search(line[:i]):
+                    head = px(line[:i + 1])
+                    if head > LINE_PX: break
+                    if head >= LINE_PX * 0.3: cand.append((i, head))
+            if not cand: break
+            fit = [c for c in cand if total - c[1] <= LINE_PX]   # 두 줄로 끝나면 길이가 가장 고른 쉼표, 아니면 폭 안 마지막 쉼표
+            cut = min(fit, key=lambda c: abs(total / 2 - c[1]))[0] if fit else cand[-1][0]
+            out.append(line[:cut + 1]); line = line[cut + 2:]
+        out.append(line)
+    return '\n'.join(out)
+
+# 목록에서 떨어진 문장 복구 (2026-12-16): 같은 글머리 항목 사이에 낀 맨 문장은 앞 항목의 둘째 문장
+#  '· 충격… 주의해주세요.⏎⏎화기에 가까이하지 마세요.⏎⏎· 젖은 손…' → '· 충격… 주의해주세요. 화기에 가까이하지 마세요.⏎· 젖은 손…'
+#  소제목('무게:', '● 배터리 잔량 표시')처럼 문장부호로 끝나지 않는 줄은 그대로
+BULLET = re.compile(r'^([ \t]*)([·•]|-)\s')
+def rejoin_bullet(t):
+    L = t.split('\n')
+    nb = [i for i, l in enumerate(L) if l.strip()]
+    drop = set()
+    for k in range(1, len(nb) - 1):
+        p, c, x = nb[k - 1], nb[k], nb[k + 1]
+        mp, mx = BULLET.match(L[p]), BULLET.match(L[x])
+        if p in drop or not (mp and mx) or mp.group(2) != mx.group(2) or BULLET.match(L[c]): continue
+        if NO_JOIN.match(L[c]) or re.match(r'\s*[→=]', L[c]) or not re.search(r'[.?!]\s*(?:[\U0001F000-\U0001FAFF]|:\))?\s*$', L[c]) or not re.search(r'[.?!]\s*$', L[p]): continue
+        L[p] = L[p].rstrip() + ' ' + L[c].strip(); drop.update(range(p + 1, x))
+    return '\n'.join(l for i, l in enumerate(L) if i not in drop)
+
 # 문단 띄움 (2026-12-11 가영님 의견): ※ 안내 줄 묶음과 · 목록 묶음 앞뒤에 빈 줄
+#  예외 (2026-12-16): 앞 문장 바로 밑 ※·* 한 줄은 그 문장의 보충이라 붙여 둠
+INTRO = re.compile(r'[:：]\s*$|(?:이런|다음과 같은) 분|(?:다음|아래)과 같습니다\.?\s*$|^\s*\[(?:STEP|CHECK) \d+\][^.?!\n]*$|^\s*(?:[\U0001F000-\U0001FAFF\u2600-\u27BF]\uFE0F?|[①-⑳])\s*[^.?!\n]{1,28}$')
 def block_spacing(t):
     lines = t.split('\n'); out = []
-    kind = lambda l: 'note' if re.match(r'^\s*(※|\(\*)', l) else ('list' if re.match(r'^\s*[·\-•]\s', l) else ('blank' if not l.strip() else 'text'))
+    # '* ' 줄은 ※ 밑 각주이기도 하고 목록 글머리이기도 해서 띄움 기준에서 뺌
+    kind = lambda l: 'star' if re.match(r'^\s*\*\s', l) else 'note' if re.match(r'^\s*(※|\(\*)', l) else ('list' if re.match(r'^\s*[·\-•]\s', l) else ('blank' if not l.strip() else 'text'))
     for idx, l in enumerate(lines):
         k = kind(l)
-        if out and k in ('note', 'list') and kind(out[-1]) == 'text': out.append('')
+        if k == 'list' and out and not out[-1].strip():   # 목록은 소개 줄(…: / 소제목 / 이런 분들께…)에 붙임
+            j = len(out)
+            while j and not out[j - 1].strip(): j -= 1
+            if j and INTRO.search(out[j - 1]): del out[j:]
+        single_note = k == 'note' and (idx + 1 == len(lines) or kind(lines[idx + 1]) != 'note')
+        if out and k in ('note', 'list') and kind(out[-1]) == 'text' and not single_note and not (k == 'list' and INTRO.search(out[-1])): out.append('')
         if out and k == 'text' and kind(out[-1]) in ('note', 'list'): out.append('')
         out.append(l)
     return '\n'.join(out)
@@ -196,6 +310,28 @@ def rules_for(field):
         return re.sub(r'V(\d)(\+?)(은|는|이에요|예요|이|가|을|를|과|와|으로|로)(?![가-힣])', fix, t)
     sub('조사 받침', r'(V\d\+?) (은|는|이|가|을|를|과|와|의|로|으로)(?=\s)', r'\1\2')  # 'V1 와' 처럼 띄운 조사 붙임
     R.append(('조사 받침', josa))
+    # 2026-12-16 통일 규칙: 이모티콘 :) 삭제, 경고는 ⚠️ 하나, 줄머리 글머리표는 ·(하위 항목은 들여쓴 -), 쉼표 뒤 한 칸, 되/돼
+    sub('기호 통일(:) 삭제)', r'[ \t]*:\)', '')
+    sub('기호 통일(경고 ⚠️)', r'🚨\uFE0F?[ \t]*', '⚠️ ')
+    if field != 'q':
+        sub('기호 통일(글머리표 ·)', r'(?m)^-[ \t]+(?=\S)', '· ')
+        sub('기호 통일(하위 글머리 -)', r'(?m)^--[ \t]+(?=\S)', '  - ')
+        R.append(('링크 안내 👉 제목: 주소', link_line))
+        R.append(('추천 대상 목록', rec_list))
+    sub('띄어쓰기(쉼표 뒤)', r'(?<=[가-힣A-Za-z)]),(?=[가-힣A-Za-z(])', ', ')
+    sub('오탈자(되/돼)', r'되요(?=[.?!~\s]|$)', '돼요')
+    sub('오탈자(되/돼)', r'돼죠', '되죠')
+    sub('오탈자(되/돼)', r'됬', '됐')
+    sub('띄어쓰기(안 되다)', r'(?<![가-힣])안되(?=[는나니고서어요지면며죠])', '안 되')
+    sub('띄어쓰기(어떻게 되다)', r'어떻게(?=되|돼)', '어떻게 ')
+    # 의존명사·보조용언 띄어쓰기 (2026-12-17, 질문 다른 표현까지 검사하며 추가)
+    rieul = lambda c: '가' <= c <= '힣' and (ord(c) - 0xAC00) % 28 == 8
+    R.append(('띄어쓰기(ㄹ 수 있다)', lambda t: re.sub(r'([가-힣])수 ?(있|없)', lambda m: m.group(1) + ' 수 ' + m.group(2) if rieul(m.group(1)) else m.group(0), t)))
+    sub('띄어쓰기(의존명사 것)', r'(?<=[가-힣][는은던])(거|건|게|걸)(?=[\s?.!,]|요|$)', r' \1')
+    sub('띄어쓰기(보조용언 싶다)', r'(?<=[가-힣]고)(싶)', r' \1')
+    sub('띄어쓰기(단위 명사)', r'(?<![가-힣])(?<!다시 )(몇|한|두|세|네)(개|번|가지|분|시간|달)(?=[\s?.!,이인을를은는도만에씩]|$)', r'\1 \2')
+    sub('띄어쓰기(어느 쪽)', r'어느(쪽|정도|것|게)', r'어느 \1')
+    sub('오탈자(뭐예요)', r'뭐에요', '뭐예요')
     # R1 보조용언 붙여쓰기
     sub('붙여쓰기(보조용언)', BOJO + ' ' + BOJO_NEXT, r'\1\2')
     # R2 문장부호 뒤 이모지 띄움
@@ -211,7 +347,11 @@ def rules_for(field):
     #  한글 뒤 . ? ! 로 끝나고 띄어쓰기 후 다음 문장이 이어지면 줄을 바꿈
     #  괄호 안, 문장부호 뒤 이모지·':)' 앞, 숫자 소수점(2.5 등)은 건드리지 않음
     if field in ('kp', 'usage', 'a', 'appendix'):
+        R.append(('※·* 보충 줄 괄호', note_paren))
+        R.append(('문장 중간 줄바꿈 합침', join_wrapped))
+        R.append(('목록에서 떨어진 문장 복구', rejoin_bullet))
         R.append(('문장 줄바꿈', split_sentences))
+        R.append(('긴 문장 쉼표 줄갈이', split_long))
     # R12 문장 끝 마침표 (본문·질문) / R13 ■ 소제목 → 주제 이모지
     if field in ('kp', 'usage', 'a', 'appendix', 'q'):
         R.append(('문장 끝 마침표', end_period))
@@ -222,7 +362,7 @@ def rules_for(field):
         if field == 'a':
             R.append(('문단 띄움', block_spacing))
     # R9 같은 구절 연속 반복
-    sub('중복 구절', r'((?:[^\s]+\s+){2,6}?[^\s]+)\s+\1(?=\s|$)', r'\1')
+    R.append(('중복 구절', lambda t: '\n'.join(l if l.lstrip().startswith('|') else re.sub(r'((?:[^\s]+\s+){2,6}?[^\s]+)\s+\1(?=\s|$)', r'\1', l) for l in t.split('\n'))))   # 표 줄은 같은 값이 이웃 칸에 올 수 있어 제외
     return R
 
 # 자동 수정하지 않고 '확인 필요'로만 표시하는 규칙
@@ -232,7 +372,7 @@ CHECKS = [
     ('"안심하고" 문맥(불량 아님 설명일 때만 허용)', lambda t: any('안심하고' in x and not re.search(r'불량|정상|이상이 아니|이상 아니|자연스러운|현상|검수|이염', x)
                                                          for x in re.split(r'(?<=[.!?])\s+|\n', t))),   # 단어 나열이면 붙임, 구절 구분이면 ' / ' 권장
 ]
-URL = re.compile(r'https?://\S+')
+URL = re.compile(r'https?://[^\s)]+')   # 닫는 괄호는 주소에서 뺌([제목](주소)·(주소) 표기)
 def lint(text, field):
     if not text: return text, []
     # URL 보호
@@ -354,6 +494,13 @@ def main():
             new = tgt['q'] + ('\n(다른 표현) ' + ' | '.join(tgt['aka']) if tgt.get('aka') else '')
             changes.append((where, 'q', tgt, 'q', old, new, ['질문 정리(노출 질문·버전·슬래시)']))
             counts['질문 정리(노출 질문·버전·슬래시)'] = counts.get('질문 정리(노출 질문·버전·슬래시)', 0) + 1
+    for where, _, f in faqs():
+        for i, v in enumerate(f.get('aka', [])):
+            nv, hits = lint(v, 'q')
+            if hits:
+                changes.append((where, 'q', f['aka'], i, v, nv, hits))
+                for h in set(hits): counts[h] = counts.get(h, 0) + 1
+                if a.fix: f['aka'][i] = nv
     for where, field, obj, key in walk(G):
         new, hits = lint(obj[key], field)
         if hits:

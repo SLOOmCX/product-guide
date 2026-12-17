@@ -189,7 +189,7 @@ function renderSidebar(r){
 /* ───── 화면들 ───── */
 function viewHome(){
   const all = G.brands.flatMap(b=>b.products);
-  let h = `<div class="hero"><h1>올릿 제품 가이드</h1><p>전 브랜드 제품별 키포인트 · 사용법 · QnA · 상단 검색창에서 제품명이나 질문 키워드로 찾을 수 있음</p></div>
+  let h = `<div class="hero"><h1>올릿 제품 가이드</h1><p>올릿 전 브랜드 제품 정보와 고객 응대 기준을 정리한 사이트입니다.</p><ul class="hero-guide"><li>제품별 핵심 특징, 사용법, FAQ를 확인할 수 있습니다. 답변은 복사해서 그대로 쓰거나 활용할 수 있습니다.</li><li>상단 🔍 검색창에 제품명이나 궁금한 키워드를 입력해 찾아보세요.</li><li>A/S·100% 환불 이벤트 등 브랜드 공통 정책은 왼쪽 메뉴의 📎 부록에서 확인하세요.</li><li>이 사이트에 없는 내용이나 관련 질문은 슬랙 #2_ask_cx 채널로 CX팀에 남겨주세요.</li></ul></div>
 `;
   G.companies.forEach(co=>{
     h += `<div class="h2">${esc(co.name)}</div><div class="grid">`;
@@ -313,8 +313,7 @@ function viewChangelog(){
   const days = (window.CHANGELOG||[]);
   const wk = d => ['일','월','화','수','목','금','토'][new Date(d+'T00:00:00+09:00').getDay()];
   let h = `<div class="crumb"><a href="#/">홈</a> › <b>업데이트 내역</b></div><div class="p-title">🕘 업데이트 내역</div>
-    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>
-    <div class="staff-note">외부 업체 공유를 시작하기 직전에 업데이트 내역은 숨김 처리 예정.</div>`;
+    <div class="p-meta">사이트 내용·화면이 바뀐 기록 · 최근 순</div>`;
   if(!days.length) return h + '<div class="empty-box">기록 없음</div>';
   days.forEach((d,di) => {
     h += `<div class="cl-day">${esc(d.date)} (${wk(d.date)})</div>`;
