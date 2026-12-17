@@ -32,7 +32,7 @@ const SANITIZE = [[/SKU 시트 1차 정리본으로/g, "1차 정리본으로"], 
 const clean = s => SANITIZE.reduce((t, [re, to]) => t.replace(re, to), s);
 
 function bodyItems(body) {
-  return body.split("\n").map(s => s.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
+  return body.split("\n").map(s => s.trim().replace(/^[-*•]\s+/, "")).filter(s => s && !/^Co-Authored-By:/i.test(s));   // 공동 작성자 서명 줄은 화면에서 뺌
 }
 
 function readSeed() {
@@ -51,11 +51,14 @@ function buildAuto() {
     const files = git(["show", "--name-only", "--format=", hash]).split("\n").map(s => s.trim()).filter(Boolean);
     if (files.length && files.every(f => f.startsWith(".github/"))) continue; // 배포 설정만 바뀐 커밋
     let items = bodyItems(body);
+    let title = subject.trim();
+    // 제목 뒤 빈 줄 없이 글머리표를 이어 쓴 커밋은 git이 한 줄로 합침 → '제목 - 항목 - 항목' 을 다시 나눔
+    if (!items.length && /\s-\s/.test(title)) [title, ...items] = title.split(/\s+-\s+/);
     if (!items.length) {
       const labels = [...new Set(files.map(fileLabel).filter(Boolean))];
       if (labels.length) items = [labels.join(", ")];
     }
-    entries.push({ date: kstDate(ct), group: { title: clean(subject.trim()), items: items.map(clean) } });
+    entries.push({ date: kstDate(ct), group: { title: clean(title), items: items.map(clean) } });
   }
   return entries; // git log 순서 = 최신 먼저
 }
