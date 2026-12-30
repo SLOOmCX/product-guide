@@ -82,7 +82,9 @@ window.GUIDE = { companies: [
 · 선물받은 제품도 선물한 분의 주문 정보로 공식 구매가 확인되면 A/S 접수 가능` },
         { brand: '공통',
           title: '브랜드별 예외',
-          body: '· 카카오 선물하기 단독 판매 상품(12 o\'clock 포함): 무상 A/S 1년' },
+          body: `· 카카오 선물하기 단독 판매 상품(12 o'clock 포함): 무상 A/S 1년
+· 안경만두·김햄찌 오프라인 팝업 판매 건: 무상 A/S 1년 (구매일 기준)
+· 빵고미 오프라인 팝업 판매 건: 빵고미 측에서 직접 접수` },
         { brand: '공통',
           title: '브랜드별 A/S 공지',
           body: `👉 슬룸 A/S 공지: https://sleeplab.co.kr/notice/?q=YToxOntzOjEyOiJrZXl3b3JkX3R5cGUiO3M6MzoiYWxsIjt9&bmode=view&idx=18663258&t=board
@@ -109,7 +111,10 @@ window.GUIDE = { companies: [
         a: `전자제품·디바이스(슬룸, 얼라인랩, 셀올로지 디바이스, 빌바, 12 o'clock)는 판매 경로와 관계없이 같은 A/S 기준을 적용합니다.
 (부록 › A/S 기준 참고)
 단, 카카오 선물하기 단독 판매 상품(12 o'clock 포함)은 무상 A/S 기간이 1년입니다.
-오프라인 팝업 판매 건 기준은 정해지는 대로 추가합니다.`,
+오프라인 팝업 판매 건은 아래 기준을 적용합니다.
+
+· 안경만두·김햄찌 팝업: 무상 A/S 1년 (구매일 기준)
+· 빵고미 팝업: 모든 문의를 빵고미 측에서 직접 접수`,
         group: '판매 경로별 A/S 기준' }
     ] },
   brands: [
